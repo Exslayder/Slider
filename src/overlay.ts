@@ -5,6 +5,19 @@ import { slotTitle, type Config, type Slot } from "./types";
 const TAU = Math.PI * 2;
 const NS = "http://www.w3.org/2000/svg";
 
+// Frame-step cap for scale/opacity animation (OPie XTScaleSpeed=0, OneRingIndication.lua:89-92).
+const SCALE_STEP_CAP = 1 / 60;
+
+function animDurMs(): number {
+  const v = Number(cfg?.appearance.zoomMs ?? 220);
+  return Math.max(100, Math.min(600, Number.isFinite(v) ? v : 220));
+}
+
+function pointerMul(): number {
+  const v = Number(cfg?.appearance.pointerSpeed ?? 1);
+  return Math.max(0.4, Math.min(3, Number.isFinite(v) ? v : 1));
+}
+
 const stage = document.getElementById("stage") as HTMLElement;const svg = document.getElementById("ring") as unknown as SVGSVGElement;
 const wheel = document.getElementById("wheel") as unknown as SVGGElement;
 const hub = document.getElementById("hub") as HTMLElement;
@@ -24,18 +37,79 @@ let rootItems: Slot[] = [];
 let items: Slot[] = [];
 let active = -1;
 let meta: { mid: number; el: SVGGElement }[] = [];
+// Per-slot CSS scale of the inner .node node (OPie OneRingIndication hover).
+let curScale: number[] = [];
 let selCircle: SVGCircleElement | null = null;
-let selGlow: SVGCircleElement | null = null;
 let selPointer: SVGGElement | null = null;
 
 let isOpen = false;
 let isClosing = false;
 let curRaf = 0;
 let revealRaf = 0;
-let closeTimer = 0;
 let pointerRaf = 0;
 let pointerAngle = 0;
 let pointerLast = 0;
+
+// Single RAF engine for the ring zoom (OPie XTZoomScale style).
+let anim: { phase: "idle" | "open" | "close"; eleft: number; dur: number } = {
+  phase: "idle",
+  eleft: 0,
+  dur: 1,
+};
+let animRaf = 0;
+let animLast = 0;
+let animFinish: (() => void) | null = null;
+
+function applyRingFrame(d: number) {
+  if (anim.phase === "open") {
+    // OPie zoom-in: the ring starts at 1/cos(65°) ≈ 2.37 and settles on 1.
+    stage.style.transform = `scale(${1 / Math.max(0.2, Math.cos(65 * (Math.PI / 180) * d))})`;
+    stage.style.opacity = `${1 - d}`;
+  } else if (anim.phase === "close") {
+    // OPie ORI_ZoomOut: 0.75 → 1.75 zoom, alpha follows d, every sector flies
+    // out (1-d)*150 px along its normal twisted by the closing 45°.
+    stage.style.transform = `scale(${1.75 - 0.75 * d})`;
+    stage.style.opacity = `${d}`;
+    const offset = 0; // no ring rotation offset in this build
+    const prog = (1 - d) * 150;
+    for (const m of meta) {
+      const el = m.el.querySelector<SVGGElement>(".node > .node");
+      if (!el) continue;
+      const baseAngle = 45 - offset + 45 * d + (m.mid * 180) / Math.PI;
+      const rad = ((baseAngle - 90) * Math.PI) / 180;
+      const tx = (Math.cos(rad) * prog).toFixed(2);
+      const ty = (Math.sin(rad) * prog).toFixed(2);
+      // Translate lives in its own CSS property: the sector scale set by
+      // updateScales() must stay untouched during the zoom-out.
+      el.style.translate = `${tx}px ${ty}px`;
+    }
+  }
+  if (d === 0) anim.phase = "idle";
+}
+
+function animLoop(ts: number) {
+  animRaf = 0;
+  if (!animLast) animLast = ts;
+  const dt = Math.min(50, Math.max(0, ts - animLast));
+  animLast = ts;
+  anim.eleft = Math.max(0, anim.eleft - dt);
+  const d = Math.max(0, anim.eleft / anim.dur);
+  applyRingFrame(d);
+  // Keep the per-sector scale glued to the active sector for the whole zoom,
+  // not only after pointerLoop starts (otherwise the tile jumps 1.10 -> 1.0).
+  if (anim.phase !== "idle") updateScales();
+  if (anim.phase === "idle") {
+    animLast = 0;
+    const done = animFinish;
+    animFinish = null;
+    if (done) done();
+    if (isOpen && !isClosing && !pointerRaf) {
+      pointerRaf = requestAnimationFrame(pointerLoop);
+    }
+    return;
+  }
+  animRaf = requestAnimationFrame(animLoop);
+}
 
 function svgEl<K extends keyof SVGElementTagNameMap>(
   tag: K,
@@ -101,42 +175,17 @@ function buildWheel(list: Slot[]) {
   wheel.innerHTML = "";
   meta = [];
   selCircle = null;
-  selGlow = null;
   selPointer = null;
   if (!list.length) return;
 
   const n = Math.max(1, list.length);
+  curScale = new Array(n).fill(1);
   const step = TAU / n;
   const { r0, r1, icon } = geom;
   const acc = cfg?.appearance.accent || "#3ce0c8";
 
-  const defs = svgEl("defs");
-  const grad = svgEl("radialGradient", { id: "sglow" });
-  grad.append(
-    svgEl("stop", { offset: "0%", "stop-color": acc, "stop-opacity": "0.38" }),
-    svgEl("stop", { offset: "55%", "stop-color": acc, "stop-opacity": "0.13" }),
-    svgEl("stop", { offset: "100%", "stop-color": acc, "stop-opacity": "0" }),
-  );
-  defs.appendChild(grad);
-  wheel.appendChild(defs);
-
-  // Soft bloom in the middle, like OPie's glow.tga
-  const glow = svgEl("circle", {
-    cx: 0,
-    cy: 0,
-    r: 64,
-    fill: "url(#sglow)",
-    class: "sel-glow",
-  }) as SVGCircleElement;
-  wheel.appendChild(glow);
-  selGlow = glow;
-
   const pad = 6;
   const img = icon - pad;
-
-  // Cascade budget: the whole reveal must fit into appearance.zoomMs.
-  const zoomMs = Math.max(100, Math.min(600, cfg?.appearance.zoomMs ?? 220));
-  const zoomStep = zoomMs / n;
 
   for (let i = 0; i < n; i++) {
     const a0 = -Math.PI / 2 - step / 2 + i * step;
@@ -152,11 +201,6 @@ function buildWheel(list: Slot[]) {
       class: "node",
       transform: `translate(${(Math.cos(mid) * rm).toFixed(2)} ${(Math.sin(mid) * rm).toFixed(2)})`,
     });
-    const delayMs = i * zoomStep;
-    grp.style.setProperty("--delay", `${delayMs.toFixed(1)}ms`);
-    grp.style.setProperty("--dur", `${zoomStep.toFixed(1)}ms`);
-    grp.style.setProperty("--tx", `${(Math.cos(mid) * 6).toFixed(1)}px`);
-    grp.style.setProperty("--ty", `${(Math.sin(mid) * 6).toFixed(1)}px`);
 
     // The node carries the CSS hover transform; the parent keeps the SVG
     // position attribute, otherwise CSS transforms would replace it and the
@@ -176,8 +220,6 @@ function buildWheel(list: Slot[]) {
     );
 
     const inner = svgEl("g", { class: "ico" });
-    inner.style.transitionDelay = `${(i * zoomStep).toFixed(1)}ms`;
-    inner.style.transitionDuration = `${zoomStep.toFixed(1)}ms`;
 
     const slot = list[i];
     const url = slot ? iconFor(slot) : undefined;
@@ -212,15 +254,34 @@ function buildWheel(list: Slot[]) {
   }
 
   // OPie pointer: an arrow that smoothly turns toward the cursor.
+  // g.sel-pointer carries the rAF rotate; the inner group is what CSS animates.
+  const rm = (r0 + r1) / 2;
+  const tipMax = 40;
+  // Furthest the tip may reach without touching the item disks.
+  const gap = rm - (icon / 2) * 1.1 * Math.SQRT2 - 2;
+  // The ring gives way, never the triangle: R leaves room for a 6px tip above
+  // the base, stays inside the deadZone and under the tip cap.
+  const R = Math.max(18, Math.min(40, r0 - 20, tipMax - 7, gap - 9));
+  const tip = Math.min(R + 16, tipMax, gap);
+  const base = Math.min(R + 3, tip - 6);
+  const d = [
+    `M 0 ${(-tip).toFixed(1)}`,
+    `L 9 ${(-base).toFixed(1)}`,
+    `L 0 ${(-(base - 2.6)).toFixed(1)}`,
+    `L -9 ${(-base).toFixed(1)}`,
+    "Z",
+  ].join(" ");
   const pointer = svgEl("g", { class: "sel-pointer" }) as SVGGElement;
-  pointer.appendChild(svgEl("path", { d: "M 0 -46 L 10 -29 L -10 -29 Z", fill: acc }));
+  const pointerIn = svgEl("g", { class: "sel-pointer-in" });
+  pointerIn.appendChild(svgEl("path", { d, fill: acc, stroke: "none" }));
+  pointer.appendChild(pointerIn);
   wheel.appendChild(pointer);
   selPointer = pointer;
 
   const circle = svgEl("circle", {
     cx: 0,
     cy: 0,
-    r: 29,
+    r: R,
     fill: "none",
     class: "sel-circle",
   }) as SVGCircleElement;
@@ -235,29 +296,47 @@ function applyAppearance() {
   geom.r0 = Math.max(40, Math.min(geom.r1 - 30, a.deadZone));
   geom.icon = Math.max(26, Math.min(56, a.iconSize));
   document.documentElement.style.setProperty("--accent", a.accent);
-  document.documentElement.style.setProperty(
-    "--zoom",
-    `${Math.max(100, Math.min(600, a.zoomMs))}ms`,
-  );
+}
+
+let enterTimer = 0;
+
+function clearEnter() {
+  if (enterTimer) {
+    clearTimeout(enterTimer);
+    enterTimer = 0;
+  }
+  wheel.classList.remove("enter");
+  wheel.removeEventListener("animationend", clearEnter);
 }
 
 function renderWheel() {
+  clearEnter();
   items = activeSlots(rootItems);
   buildWheel(items);
-  active = -1;
-  setSelection(-1);
+  setSelection(-1, true);
 }
 
-function setSelection(idx: number) {
+function setSelection(idx: number, force = false) {
+  const prev = active;
+  if (idx === prev && !force) return;
   active = idx;
   meta.forEach((m, i) => m.el.classList.toggle("on", i === idx));
   const has = idx >= 0;
   wheel.classList.toggle("has-sel", has);
   if (selCircle) selCircle.classList.toggle("on", has);
-  if (selGlow) selGlow.classList.toggle("on", has);
   if (selPointer) selPointer.classList.toggle("on", has);
   hub.classList.toggle("show", has);
   updateHub(has ? items[idx] : null);
+  // Play the entrance only on the first pick of an open; re-hover stays quiet.
+  if (prev < 0 && idx >= 0) {
+    wheel.classList.remove("enter");
+    void wheel.getBoundingClientRect();
+    wheel.classList.add("enter");
+    wheel.removeEventListener("animationend", clearEnter);
+    wheel.addEventListener("animationend", clearEnter, { once: true });
+    if (enterTimer) clearTimeout(enterTimer);
+    enterTimer = window.setTimeout(clearEnter, 300);
+  }
 }
 
 function setHubIcon(slot: Slot | null) {
@@ -318,6 +397,43 @@ function updateHover() {
   if (idx !== active) setSelection(idx);
 }
 
+function updateScales() {
+  const count = items.length;
+  if (!count) return;
+  if (curScale.length !== count) curScale = new Array(count).fill(1);
+  const c = toCss();
+  const dx = c.x - c.cx;
+  const dy = c.y - c.cy;
+  const norm = (v: number) => ((v % 360) + 360) % 360;
+  const cangle = norm((Math.atan2(dy, dx) * 180) / Math.PI + 90);
+  const astep = 360 / count;
+  const mmul = count > 5 ? count / 6 : 1.25;
+  for (let i = 0; i < count; i++) {
+    let target = 0.95;
+    if (active >= 0) {
+      // OPie: distance from the sector centre, halved on both sides.
+      const centerA = astep * (i + 0.5);
+      const adiff = Math.abs(((centerA - cangle + 540) % 360) - 180);
+      if (adiff <= astep / 2) target = 1.10;
+      else if (adiff <= astep * mmul) {
+        const t = (adiff - astep / 2) / (astep * mmul - astep / 2);
+        target = 1.10 + (1.0 - 1.10) * t;
+      }
+    }
+    const cur = curScale[i];
+    const delta = target - cur;
+    const s =
+      Math.abs(delta) <= SCALE_STEP_CAP
+        ? target
+        : cur + Math.sign(delta) * SCALE_STEP_CAP;
+    curScale[i] = s;
+    // Only the inner node may carry the CSS scale: the outer g.node keeps the
+    // SVG translate attribute, otherwise the tile jumps to the ring centre.
+    const el = meta[i]?.el.querySelector<SVGGElement>(".node > .node");
+    if (el) el.style.transform = `scale(${s.toFixed(3)})`;
+  }
+}
+
 function pointerLoop(ts: number) {
   if (!isOpen) {
     pointerRaf = 0;
@@ -332,14 +448,19 @@ function pointerLoop(ts: number) {
   const norm = (v: number) => ((v % 360) + 360) % 360;
   const diff = norm(target - pointerAngle + 540) - 180;
   const adiff = Math.abs(diff);
-  const speed = Math.max(0.4, Math.min(3, cfg?.appearance.pointerSpeed ?? 1));
-  const rate =
-    (180 + 240 * Math.sin((Math.min(90, Math.max((adiff - 15) * 2, 0)) * Math.PI) / 180)) *
-    speed;
-  const step = rate * dt;
+  let rate: number;
+  if (adiff > 60) {
+    rate = 420 + 120 * Math.sin(Math.min(90, adiff - 60) * Math.PI / 180);
+  } else if (adiff > 15) {
+    rate = 180 + 240 * Math.sin(Math.min(90, (adiff - 15) * 2) * Math.PI / 180);
+  } else {
+    rate = 20 + 160 * Math.sin(Math.min(90, adiff * 6) * Math.PI / 180);
+  }
+  const step = rate * dt * pointerMul();
   if (adiff <= step) pointerAngle = norm(target);
   else pointerAngle = norm(pointerAngle + Math.sign(diff) * step);
   if (selPointer) selPointer.setAttribute("transform", `rotate(${pointerAngle})`);
+  if (!isClosing) updateScales();
 
   pointerRaf = requestAnimationFrame(pointerLoop);
 }
@@ -351,15 +472,12 @@ function closeMenu(run: boolean) {
     const slot = active >= 0 ? items[active] : null;
     if (slot) invoke("execute_action", { action: slot }).catch(() => {});
   }
-  if (closeTimer) {
-    window.clearTimeout(closeTimer);
-    closeTimer = 0;
-  }
 
-  const finish = () => {
-    closeTimer = 0;
+  function finish() {
+    clearEnter();
     isOpen = false;
     isClosing = false;
+    animFinish = null;
     // No frame loop may survive the close: kill reveal, hover and pointer loops.
     if (pointerRaf) {
       cancelAnimationFrame(pointerRaf);
@@ -374,36 +492,30 @@ function closeMenu(run: boolean) {
       revealRaf = 0;
     }
     pointerLast = 0;
-    stage.classList.remove("closing");
-    stage.style.transition = "";
+    // Drop the spread transform so the next open starts from the ring position.
+    for (const m of meta) {
+      const el = m.el.querySelector<SVGGElement>(".node > .node");
+      if (el) {
+        el.style.transform = "";
+        el.style.translate = "";
+      }
+    }
     wheel.innerHTML = "";
     meta = [];
     active = -1;
     invoke("menu_closed").catch(() => {});
   };
 
-  if (run) {
-    // Explicit pick: the action fires at once and the ring drops without a
-    // reverse cascade.
-    stage.style.transition = "none";
-    stage.classList.remove("open");
-    closeTimer = window.setTimeout(finish, 0);
-    return;
-  }
-
-  // Dismiss (release in the hub / Esc): reverse cascade, at most 180 ms.
-  const n = items.length;
-  const total = Math.min(180, Math.max(100, cfg?.appearance.zoomMs ?? 220));
-  const stepMs = n > 0 ? total / n : total;
-  const nodes = wheel.querySelectorAll<SVGGElement>(".slot > .node");
-  nodes.forEach((el, i) => {
-    const order = n > 0 ? n - 1 - i : 0;
-    el.style.setProperty("--delay", `${(order * stepMs).toFixed(1)}ms`);
-    el.style.setProperty("--dur", `${stepMs.toFixed(1)}ms`);
-  });
-  stage.classList.remove("open");
-  stage.classList.add("closing");
-  closeTimer = window.setTimeout(finish, Math.min(200, total + stepMs));
+  // Both exit paths (explicit pick and dismiss) share one zoom-out; finish()
+  // fires from animLoop once the close phase settles on "idle".
+  anim.phase = "close";
+  anim.dur = animDurMs();
+  anim.eleft = anim.dur;
+  animFinish = finish;
+  animLast = 0;
+  applyRingFrame(1);
+  if (animRaf) cancelAnimationFrame(animRaf);
+  animRaf = requestAnimationFrame(animLoop);
 }
 
 function openMenu(payload: {
@@ -421,20 +533,25 @@ function openMenu(payload: {
   centerPhys = { x: payload.cx, y: payload.cy };
   cursorPhys = { x: payload.cx, y: payload.cy };
   // Drop the previous wheel state so every open starts from a collapsed ring.
-  if (closeTimer) {
-    window.clearTimeout(closeTimer);
-    closeTimer = 0;
-  }
   if (revealRaf) {
     cancelAnimationFrame(revealRaf);
     revealRaf = 0;
   }
   isClosing = false;
+  // A previous zoom-out may still be in flight: kill its frame and its pending
+  // finish(), otherwise that stale callback fires on the new zoom-in and
+  // self-destructs the freshly opened menu.
+  if (animRaf) {
+    cancelAnimationFrame(animRaf);
+    animRaf = 0;
+  }
+  animFinish = null;
+  anim.phase = "idle";
+  animLast = 0;
+  clearEnter();
   isOpen = true;
   active = -1;
   meta = [];
-  stage.classList.remove("open");
-  stage.classList.remove("closing");
   wheel.innerHTML = "";
   pointerAngle = 0;
   pointerLast = 0;
@@ -444,7 +561,7 @@ function openMenu(payload: {
   let tries = 0;
 
   const layout = () => {
-    if (!isOpen) return;
+    if (!isOpen || isClosing) return;
     const w = window.innerWidth;
     const h = window.innerHeight;
     // The window is resized to the monitor right before the event; wait until
@@ -470,15 +587,15 @@ function openMenu(payload: {
     preloadIcons(rootItems);
 
     void stage.offsetWidth;
-    // Start the cascade in the next frame so the freshly rendered collapsed
-    // ring is committed first; otherwise the first open skips the animation.
-    if (revealRaf) cancelAnimationFrame(revealRaf);
-    revealRaf = requestAnimationFrame(() => {
-      revealRaf = 0;
-      if (!isOpen || isClosing) return;
-      stage.classList.add("open");
-      if (!pointerRaf) pointerRaf = requestAnimationFrame(pointerLoop);
-    });
+    // Start the zoom-in in the next frame so the freshly rendered small ring is
+    // committed first; otherwise the first open skips the animation.
+    anim.dur = animDurMs();
+    anim.eleft = anim.dur;
+    anim.phase = "open";
+    animLast = 0;
+    applyRingFrame(1);
+    if (animRaf) cancelAnimationFrame(animRaf);
+    animRaf = requestAnimationFrame(animLoop);
   };
 
   requestAnimationFrame(layout);
