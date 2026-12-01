@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Slider — настройки</title>
+    <link rel="stylesheet" href="/src/settings.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="side">
+        <div class="brand">
+          <div class="mark" id="brand-mark"></div>
+          <div class="brand-txt">
+            <b>Slider</b>
+            <i>радиальное меню</i>
+          </div>
+        </div>
+
+        <nav class="tabs" id="tabs">
+          <button class="on" data-tab="general">Общее</button>
+          <button data-tab="ring">Кольцо</button>
+          <button data-tab="look">Вид</button>
+          <button data-tab="about">О программе</button>
+        </nav>
+
+        <div class="side-foot">
+          <label class="switch">
+            <input type="checkbox" id="enabled" />
+            <span class="track"><span class="thumb"></span></span>
+            <span class="lbl">Включено</span>
+          </label>
+          <button class="primary" id="preview">Открыть меню</button>
+          <div class="hint" id="trigger-hint">Правая кнопка · удержание</div>
+        </div>
+      </aside>
+
+      <main class="main">
+        <header class="head">
+          <h1 id="page-title">Общее</h1>
+          <div class="status" id="status"><span class="dot"></span><span id="status-text">загрузка…</span></div>
+        </header>
+
+        <section class="panel on" id="tab-general">
+          <div class="card">
+            <div class="card-head">
+              <h2>Кнопка вызова</h2>
+              <p>Меню появляется, если удерживать кнопку дольше порога.</p>
+            </div>
+            <div class="field">
+              <span class="k">Кнопка</span>
+              <button class="picker" id="trigger-btn"><span id="trigger-name">Правая кнопка мыши</span><em>назначить</em></button>
+            </div>
+            <div class="field">
+              <span class="k">Порог удержания</span>
+              <div class="range">
+                <input type="range" id="hold" min="80" max="500" step="10" />
+                <output id="hold-val">150 мс</output>
+              </div>
+            </div>
+            <label class="check">
+              <input type="checkbox" id="swallow" />
+              <span class="box"></span>
+              <span>Перехватывать кнопку. Короткий клик всё равно сработает как обычно.</span>
+            </label>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Поведение</h2>
+              <p>Автозапуск и защита от помех.</p>
+            </div>
+            <label class="check">
+              <input type="checkbox" id="fullscreen" />
+              <span class="box"></span>
+              <span>Отключать меню в полноэкранных приложениях и играх</span>
+            </label>
+            <label class="check">
+              <input type="checkbox" id="autostart" />
+              <span class="box"></span>
+              <span>Запускать вместе с Windows (свёрнуто в трей)</span>
+            </label>
+            <div class="field">
+              <span class="k">Язык интерфейса</span>
+              <select class="inp" id="lang">
+                <option value="ru">Русский</option>
+                <option value="en">English</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel" id="tab-ring">
+          <div class="card intro">
+            <div class="card-head">
+              <h2>Секторы</h2>
+              <p>Пустой слот скрывается из меню. Только иконки, без панелей.</p>
+            </div>
+          </div>
+          <div class="slots" id="slots"></div>
+        </section>
+
+        <section class="panel" id="tab-look">
+          <div class="card">
+            <div class="card-head">
+              <h2>Акцент</h2>
+              <p>Цвет подсветки выбранного сектора.</p>
+            </div>
+            <div class="swatches" id="swatches"></div>
+            <div class="field">
+              <span class="k">Свой цвет</span>
+              <input type="color" id="accent" />
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Геометрия</h2>
+              <p>Размер кольца и центральной зоны отмены.</p>
+            </div>
+            <div class="field">
+              <span class="k">Радиус</span>
+              <div class="range">
+                <input type="range" id="radius" min="90" max="260" step="2" />
+                <output id="radius-val">152</output>
+              </div>
+            </div>
+            <div class="field">
+              <span class="k">Центр отмены</span>
+              <div class="range">
+                <input type="range" id="dead" min="40" max="90" step="2" />
+                <output id="dead-val">58</output>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head">
+              <h2>Иконки и анимация</h2>
+              <p>Параметры из OPie: размер иконок, время раскрытия, скорость указателя.</p>
+            </div>
+            <div class="field">
+              <span class="k">Размер иконки</span>
+              <div class="range">
+                <input type="range" id="iconsize" min="26" max="56" step="2" />
+                <output id="iconsize-val">40</output>
+              </div>
+            </div>
+            <div class="field">
+              <span class="k">Время раскрытия</span>
+              <div class="range">
+                <input type="range" id="zoom" min="100" max="600" step="10" />
+                <output id="zoom-val">300 мс</output>
+              </div>
+            </div>
+            <div class="field">
+              <span class="k">Скорость указателя</span>
+              <div class="range">
+                <input type="range" id="pspeed" min="0.4" max="2.5" step="0.1" />
+                <output id="pspeed-val">×1.0</output>
+              </div>
+            </div>
+            <label class="check">
+              <input type="checkbox" id="center-icon" />
+              <span class="box"></span>
+              <span>Показывать иконку в центре</span>
+            </label>
+            <label class="check">
+              <input type="checkbox" id="center-caption" />
+              <span class="box"></span>
+              <span>Показывать название под центром</span>
+            </label>
+          </div>
+        </section>
+
+        <section class="panel" id="tab-about">
+          <div class="card">
+            <div class="card-head">
+              <h2>Slider <span class="ver" id="version">0.1.0</span></h2>
+              <p>Круговое меню для Windows. Работает поверх окон, не забирая фокус.</p>
+            </div>
+            <div class="kv">
+              <div><span>Конфиг</span><code id="cfg-path">—</code></div>
+              <div><span>Трей</span><code>правый клик по иконке</code></div>
+              <div><span>Автозапуск</span><code>HKCU\...\Run\Slider</code></div>
+            </div>
+            <div class="row gap">
+              <button class="btn" id="open-config">Открыть папку конфига</button>
+              <button class="btn danger" id="reset">Сбросить настройки</button>
+            </div>
+            <p class="note">Удаление: выход из трея, удалить папку программы и, если нужен, ключ автозапуска.</p>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div id="toast">Сохранено</div>
+    <script type="module" src="/src/settings.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,221 @@
+:root {
+  --accent: #3ce0c8;
+  --zoom: 300ms;
+  /* Hover feedback: must land inside 100 ms and is never delayed by the cascade. */
+  --hover: 90ms;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  user-select: none;
+  cursor: none;
+}
+
+#stage {
+  position: fixed;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.2s ease-out;
+  will-change: opacity;
+}
+
+#stage.open {
+  opacity: 1;
+}
+
+#stage.closing {
+  opacity: 0;
+  transition-duration: 0.18s;
+}
+
+#ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+/* Invisible hit areas, no sectors. */
+.hit {
+  fill: transparent;
+  stroke: none;
+}
+
+/* WoW-style icon plates. */
+.tile {
+  fill: rgba(9, 12, 16, 0.62);
+  stroke: color-mix(in srgb, var(--accent) 55%, transparent);
+  stroke-width: 1.4;
+  transition: fill var(--hover, 90ms) ease, stroke var(--hover, 90ms) ease;
+}
+
+.slot.on .tile {
+  fill: color-mix(in srgb, var(--accent) 14%, rgba(9, 12, 16, 0.7));
+  stroke: var(--accent);
+}
+
+.ico {
+  opacity: 0;
+  transform: scale(0.55);
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: opacity 0.25s ease,
+    transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.55));
+}
+
+#stage.open .ico {
+  opacity: 1;
+  transform: scale(1);
+}
+
+/* Open cascade: each node travels from the ring centre to its own place.
+   The outer .node keeps the SVG position attribute, so only the inner node
+   moves, and it uses the individual translate/scale properties so the hover
+   transform (and the scene itself) stays untouched. The JS writes
+   --delay/--dur plus the outward direction --tx/--ty on the outer node. */
+.node > .node {
+  opacity: 0;
+  translate: calc(var(--tx, 0px) * -1.6) calc(var(--ty, 0px) * -1.6);
+  scale: 0.55;
+  transition: opacity var(--dur, 150ms) ease var(--delay, 0ms),
+    translate var(--dur, 150ms) cubic-bezier(0.16, 1, 0.3, 1) var(--delay, 0ms),
+    scale var(--dur, 150ms) cubic-bezier(0.16, 1, 0.3, 1) var(--delay, 0ms),
+    transform var(--hover, 90ms) cubic-bezier(0.2, 0.8, 0.2, 1);
+  will-change: opacity, translate, scale;
+}
+
+#stage.open .node > .node {
+  opacity: 1;
+  translate: 0 0;
+  scale: 1;
+}
+
+/* Hover: slight enlargement (OPie style), never delayed by the cascade. */
+.node {
+  transition: transform var(--hover, 90ms) cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity var(--hover, 90ms) ease;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.slot.on .node > .node {
+  transform: scale(1.05);
+}
+
+.slot.on .ico {
+  transform: scale(1);
+}
+
+/* Dismiss: reverse cascade. The JS writes --delay/--dur per node in reverse
+   index order, so nodes leave from the last sector back to the first. */
+#stage.closing .node > .node {
+  opacity: 0;
+  transform: scale(0.88);
+  transition: opacity var(--dur, 150ms) ease-in var(--delay, 0ms),
+    transform var(--dur, 150ms) ease-in var(--delay, 0ms);
+}
+
+.glyph {
+  font-weight: 600;
+  fill: rgba(240, 245, 250, 0.92);
+  letter-spacing: 0.01em;
+}
+
+/* Center indication: thick accent ring + rotating pointer, like OPie. */
+.sel-circle {
+  stroke: rgba(255, 255, 255, 0.35);
+  stroke-width: 6;
+  transition: stroke var(--hover, 90ms) ease, filter var(--hover, 90ms) ease;
+}
+
+.sel-circle.on {
+  stroke: var(--accent);
+  filter: drop-shadow(0 0 9px color-mix(in srgb, var(--accent) 80%, transparent))
+    drop-shadow(0 0 22px color-mix(in srgb, var(--accent) 45%, transparent));
+}
+
+.sel-glow {
+  opacity: 0;
+  transition: opacity var(--hover, 90ms) ease;
+}
+
+.sel-glow.on {
+  opacity: 1;
+}
+
+.sel-pointer {
+  opacity: 0;
+  transition: opacity var(--hover, 90ms) ease;
+  filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 60%, transparent));
+}
+
+.sel-pointer.on {
+  opacity: 1;
+}
+
+#hub {
+  position: absolute;
+  width: 0;
+  height: 0;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+
+#hub.show {
+  opacity: 1;
+}
+
+#hub-icon {
+  position: absolute;
+  left: -15px;
+  top: -15px;
+  width: 30px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  font-weight: 600;
+  color: #f2f7fb;
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 30px 30px;
+  opacity: 0.9;
+  filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.7));
+}
+
+#hub-title {
+  position: absolute;
+  left: 0;
+  top: 48px;
+  width: 240px;
+  transform: translateX(-50%);
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: color-mix(in srgb, var(--accent) 85%, white 15%);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9), 0 0 12px rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.off {
+  display: none !important;
+}

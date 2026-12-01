@@ -1,0 +1,43 @@
+{
+  "version": 2,
+  "enabled": true,
+  "language": "ru",
+  "trigger": {
+    "code": "right",
+    "label": "Правая кнопка мыши",
+    "holdMs": 150,
+    "swallow": true
+  },
+  "behavior": {
+    "disableInFullscreen": true,
+    "autostart": false
+  },
+  "appearance": {
+    "radius": 118,
+    "deadZone": 52,
+    "accent": "#3ce0c8",
+    "iconSize": 40,
+    "zoomMs": 300,
+    "pointerSpeed": 1,
+    "showCenterIcon": false,
+    "showCenterCaption": true
+  },
+  "ring": {
+    "slots": [
+      {
+        "id": "terminal",
+        "label": "Терминал",
+        "labelEn": "Terminal",
+        "kind": "app",
+        "target": "wt.exe"
+      },
+      {
+        "id": "cmd",
+        "label": "CMD",
+        "labelEn": "CMD",
+        "kind": "app",
+        "target": "cmd.exe"
+      }
+    ]
+  }
+}
