@@ -401,25 +401,9 @@ function updateScales() {
   const count = items.length;
   if (!count) return;
   if (curScale.length !== count) curScale = new Array(count).fill(1);
-  const c = toCss();
-  const dx = c.x - c.cx;
-  const dy = c.y - c.cy;
-  const norm = (v: number) => ((v % 360) + 360) % 360;
-  const cangle = norm((Math.atan2(dy, dx) * 180) / Math.PI + 90);
-  const astep = 360 / count;
-  const mmul = count > 5 ? count / 6 : 1.25;
   for (let i = 0; i < count; i++) {
     let target = 0.95;
-    if (active >= 0) {
-      // OPie: distance from the sector centre, halved on both sides.
-      const centerA = astep * (i + 0.5);
-      const adiff = Math.abs(((centerA - cangle + 540) % 360) - 180);
-      if (adiff <= astep / 2) target = 1.10;
-      else if (adiff <= astep * mmul) {
-        const t = (adiff - astep / 2) / (astep * mmul - astep / 2);
-        target = 1.10 + (1.0 - 1.10) * t;
-      }
-    }
+    if (active >= 0 && i === active) target = 1.10;
     const cur = curScale[i];
     const delta = target - cur;
     const s =
