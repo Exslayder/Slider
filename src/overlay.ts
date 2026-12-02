@@ -256,19 +256,65 @@ function buildWheel(list: Slot[]) {
   // OPie pointer: an arrow that smoothly turns toward the cursor.
   // g.sel-pointer carries the rAF rotate; the inner group is what CSS animates.
   const rm = (r0 + r1) / 2;
-  const tipMax = 40;
-  // Furthest the tip may reach without touching the item disks.
+  const S = (2 * Math.PI) / 9;
+  // Thickness cap; the joint bulges inwards by (t / 2) * sin(S), which is why
+  // the ring clearance below is reserved against that bulge.
+  const tMax = 4.5;
+  // Apex never sits further out than this, whatever the ring radius is.
+  const tipMax = 52;
+  // Air around the chevron: px between the ring stroke and any part of the
+  // body, and between the tip and the item disks. The pointer pops in at
+  // scale .7 and grows to 1, so these gaps have to hold at rest too.
+  const ringClear = 3;
+  const tipClear = 3;
+  // Nominal chevron height, joint bulge included.
+  const bodyH = 12.65;
+  // The ring never collapses into a dot, however small the wheel is.
+  const ringFloor = 9.9;
+  // Furthest the chevron tip may reach without touching the item disks.
   const gap = rm - (icon / 2) * 1.1 * Math.SQRT2 - 2;
-  // The ring gives way, never the triangle: R leaves room for a 6px tip above
-  // the base, stays inside the deadZone and under the tip cap.
-  const R = Math.max(18, Math.min(40, r0 - 20, tipMax - 7, gap - 9));
-  const tip = Math.min(R + 16, tipMax, gap);
-  const base = Math.min(R + 3, tip - 6);
+  // Ring radius is independent of the chevron size: 33 is the historical cap,
+  // so growing the pointer never pushes the ring outward.
+  let R = Math.max(18, Math.min(33, r0 - 20, gap - 9));
+  R = Math.max(ringFloor, Math.min(R, gap - 9.5));
+  const bulgeOf = (thick: number) => (thick / 2) * Math.sin(S);
+  // Free band above the ring stroke, against what the nominal chevron wants:
+  // gap to the ring + body + gap to the disks. A wheel too small to host that
+  // shrinks all three proportionally instead of crushing the ring.
+  const room = Math.max(0, gap - R - 1.25);
+  const fit = Math.max(0.35, Math.min(1, room / (ringClear + bodyH + tipClear)));
+  const height = bodyH * fit;
+  const rc = ringClear * fit;
+  // A joint thicker than the body would turn the notch inside out, so the
+  // thickness follows the height when the wheel is cramped.
+  const t = Math.max(
+    2.5,
+    Math.min(Math.max(2.75, Math.min(tMax, R * 0.14)), 2 * Math.sin(S) * (height - 0.6)),
+  );
+  const bulge = bulgeOf(t);
+  const A = Math.min(tipMax - 0.5, R + 1.25 + rc + height, gap - tipClear * fit);
+  const D = Math.max(0.5, A - R - 1.25 - rc - bulge);
+  const w = D * Math.tan(S);
+  const outerHalf = w + (t / 2) * Math.cos(S);
+  const innerHalf = w - (t / 2) * Math.cos(S);
+  const oy = A - D + bulge;
+  const iy = A - D - bulge;
+  const nTip = A - t / (2 * Math.sin(S));
+  // The chevron is drawn wide on purpose: the horizontal stretch keeps the
+  // depth and the clearance to the ring, it only flattens the bend. It is
+  // capped by the free radius left at the outer corners, so the tips never
+  // reach the item disks.
+  const widenMax = Math.sqrt(Math.max(0, A * A - oy * oy)) / Math.max(outerHalf, 1e-6);
+  const widen = Math.max(0.2, Math.min(2, widenMax));
+  const ox = outerHalf * widen;
+  const ix = innerHalf * widen;
   const d = [
-    `M 0 ${(-tip).toFixed(1)}`,
-    `L 9 ${(-base).toFixed(1)}`,
-    `L 0 ${(-(base - 2.6)).toFixed(1)}`,
-    `L -9 ${(-base).toFixed(1)}`,
+    `M 0 ${(-A).toFixed(1)}`,
+    `L ${ox.toFixed(1)} ${(-oy).toFixed(1)}`,
+    `L ${ix.toFixed(1)} ${(-iy).toFixed(1)}`,
+    `L 0 ${(-nTip).toFixed(1)}`,
+    `L ${(-ix).toFixed(1)} ${(-iy).toFixed(1)}`,
+    `L ${(-ox).toFixed(1)} ${(-oy).toFixed(1)}`,
     "Z",
   ].join(" ");
   const pointer = svgEl("g", { class: "sel-pointer" }) as SVGGElement;
