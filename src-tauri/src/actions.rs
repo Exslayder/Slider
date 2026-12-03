@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use serde_json::Value;
@@ -22,14 +23,17 @@ use windows::Win32::UI::Shell::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, EnumWindows, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowTextW,
-    GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindowVisible, SetForegroundWindow,
-    ShowWindow, SwitchToThisWindow, GWL_EXSTYLE, GW_OWNER, SW_RESTORE, SW_SHOW, SW_SHOWNORMAL,
-    WS_EX_TOOLWINDOW,
+    GetWindowTextLengthW, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible,
+    SetForegroundWindow, ShowWindow, SwitchToThisWindow, GWL_EXSTYLE, GW_OWNER, SW_RESTORE, SW_SHOW,
+    SW_SHOWNORMAL, WS_EX_TOOLWINDOW,
 };
 
 use crate::sys;
 
 static FOCUS_GEN: AtomicU64 = AtomicU64::new(0);
+/// Windows found by previous invocations: target key -> HWND. Turns a repeated
+/// selection into a plain focus instead of another process scan or launch.
+static WINDOWS: Mutex<Vec<(String, isize)>> = Mutex::new(Vec::new());
 
 fn s<'a>(v: &'a Value, key: &str) -> &'a str {
     v.get(key).and_then(|x| x.as_str()).unwrap_or("")
@@ -53,6 +57,222 @@ fn eligible(hwnd: HWND) -> bool {
         GetWindowThreadProcessId(hwnd, Some(&mut pid));
         pid != std::process::id()
     }
+}
+
+fn window_title(hwnd: HWND) -> String {
+    let mut buf = [0u16; 512];
+    let n = unsafe { GetWindowTextW(hwnd, &mut buf) };
+    String::from_utf16_lossy(&buf[..n.max(0) as usize])
+}
+
+fn normalize(path: &str) -> String {
+    path.trim()
+        .trim_start_matches("\\\\?\\")
+        .replace('/', "\\")
+        .to_ascii_lowercase()
+}
+
+fn action_key(kind: &str, target: &str) -> String {
+    format!("{kind}|{}", normalize(target))
+}
+
+fn process_exe_name(entry: &PROCESSENTRY32W) -> String {
+    let end = entry
+        .szExeFile
+        .iter()
+        .position(|&c| c == 0)
+        .unwrap_or(entry.szExeFile.len());
+    String::from_utf16_lossy(&entry.szExeFile[..end])
+}
+
+fn process_image_path(pid: u32) -> Option<String> {
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+        let mut buf = [0u16; 1024];
+        let mut size = buf.len() as u32;
+        let ok = QueryFullProcessImageNameW(
+            handle,
+            PROCESS_NAME_WIN32,
+            PWSTR(buf.as_mut_ptr()),
+            &mut size,
+        )
+        .is_ok();
+        let _ = CloseHandle(handle);
+        if !ok {
+            return None;
+        }
+        Some(normalize(&String::from_utf16_lossy(&buf[..size as usize])))
+    }
+}
+
+#[derive(Clone)]
+struct ExeTarget {
+    name: String,
+    full: Option<String>,
+}
+
+/// `strict` compares the full path; the loose pass matches by executable name
+/// only, so an app started from another copy/path is still recognised.
+fn matches_process(
+    target: &ExeTarget,
+    name: Option<&str>,
+    full: Option<&str>,
+    strict: bool,
+) -> bool {
+    match name {
+        Some(n) if n.eq_ignore_ascii_case(&target.name) => {}
+        _ => return false,
+    }
+    match (&target.full, strict) {
+        (Some(want), true) => full.map(|p| p.eq_ignore_ascii_case(want)).unwrap_or(false),
+        _ => true,
+    }
+}
+
+fn matching_pids(target: &ExeTarget, strict: bool) -> HashSet<u32> {
+    let mut pids = HashSet::new();
+    let Ok(snapshot) = (unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }) else {
+        return pids;
+    };
+    let mut entry = PROCESSENTRY32W::default();
+    entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+
+    if unsafe { Process32FirstW(snapshot, &mut entry) }.is_ok() {
+        loop {
+            if process_exe_name(&entry).eq_ignore_ascii_case(&target.name) {
+                let pid = entry.th32ProcessID;
+                if pid != 0 && pid != std::process::id() {
+                    let same = if strict && target.full.is_some() {
+                        process_image_path(pid)
+                            .map(|p| matches_process(target, Some(&target.name), Some(&p), true))
+                            .unwrap_or(false)
+                    } else {
+                        true
+                    };
+                    if same {
+                        pids.insert(pid);
+                    }
+                }
+            }
+            if unsafe { Process32NextW(snapshot, &mut entry) }.is_err() {
+                break;
+            }
+        }
+    }
+    let _ = unsafe { CloseHandle(snapshot) };
+    pids
+}
+
+struct PidCtx<'a> {
+    pids: &'a HashSet<u32>,
+    found: Option<HWND>,
+}
+
+unsafe extern "system" fn pid_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
+    let ctx = &mut *(lparam.0 as *mut PidCtx);
+    if ctx.found.is_some() || !eligible(hwnd) {
+        return BOOL(1);
+    }
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+    if !ctx.pids.contains(&pid) {
+        return BOOL(1);
+    }
+    // Prefer a real titled window over splash/helper windows.
+    if unsafe { GetWindowTextLengthW(hwnd) } > 0 {
+        ctx.found = Some(hwnd);
+        return BOOL(0);
+    }
+    BOOL(1)
+}
+
+fn first_window_with_pid(pids: &HashSet<u32>) -> Option<HWND> {
+    if pids.is_empty() {
+        return None;
+    }
+    let mut ctx = PidCtx { pids, found: None };
+    unsafe {
+        let _ = EnumWindows(Some(pid_proc), LPARAM(&mut ctx as *mut PidCtx as isize));
+    }
+    ctx.found
+}
+
+/// One Toolhelp pass + one window pass, instead of a window scan per process.
+fn window_for_target(target: &ExeTarget) -> Option<HWND> {
+    let strict = matching_pids(target, true);
+    if let Some(hwnd) = first_window_with_pid(&strict) {
+        return Some(hwnd);
+    }
+    let loose = matching_pids(target, false);
+    first_window_with_pid(&loose)
+}
+
+fn remember(key: &str, hwnd: HWND) {
+    if let Ok(mut list) = WINDOWS.lock() {
+        list.retain(|(k, _)| k != key);
+        if list.len() >= 64 {
+            list.remove(0);
+        }
+        list.push((key.to_string(), hwnd.0 as isize));
+    }
+}
+
+fn forget(key: &str) {
+    if let Ok(mut list) = WINDOWS.lock() {
+        list.retain(|(k, _)| k != key);
+    }
+}
+
+fn remembered_raw(key: &str) -> Option<isize> {
+    let list = WINDOWS.lock().ok()?;
+    list.iter()
+        .rev()
+        .find(|(k, _)| k == key)
+        .map(|(_, hwnd)| *hwnd)
+}
+
+fn remembered_window(
+    key: &str,
+    target: Option<&ExeTarget>,
+    folder: Option<&str>,
+) -> Option<HWND> {
+    let raw = remembered_raw(key)?;
+    let hwnd = HWND(raw as *mut _);
+    let valid = unsafe {
+        IsWindow(Some(hwnd)).as_bool()
+            && IsWindowVisible(hwnd).as_bool()
+            && {
+                let mut pid = 0u32;
+                GetWindowThreadProcessId(hwnd, Some(&mut pid));
+                if let Some(t) = target {
+                    let full = process_image_path(pid);
+                    let name = full
+                        .as_deref()
+                        .and_then(|p| Path::new(p).file_name())
+                        .map(|n| n.to_string_lossy().to_string());
+                    matches_process(t, name.as_deref(), full.as_deref(), false)
+                } else if let Some(needle) = folder {
+                    let exe = process_image_path(pid)
+                        .and_then(|p| {
+                            Path::new(&p)
+                                .file_name()
+                                .map(|n| n.to_string_lossy().to_lowercase())
+                        })
+                        .unwrap_or_default();
+                    exe == "explorer.exe"
+                        && window_title(hwnd)
+                            .to_lowercase()
+                            .contains(&needle.to_lowercase())
+                } else {
+                    true
+                }
+            }
+    };
+    if !valid {
+        forget(key);
+        return None;
+    }
+    Some(hwnd)
 }
 
 struct FindCtx {
@@ -117,7 +337,6 @@ unsafe extern "system" fn new_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
     if !eligible(hwnd) || ctx.before.contains(&(hwnd.0 as isize)) {
         return BOOL(1);
     }
-    // A brand-new top-level window with a title is the thing the user asked for.
     if unsafe { GetWindowTextLengthW(hwnd) } > 0 {
         ctx.found = Some(hwnd);
         return BOOL(0);
@@ -134,80 +353,6 @@ fn new_window_since(before: &HashSet<isize>) -> Option<HWND> {
         let _ = EnumWindows(Some(new_proc), LPARAM(&mut ctx as *mut NewCtx as isize));
     }
     ctx.found
-}
-
-fn process_exe_name(entry: &PROCESSENTRY32W) -> String {
-    let end = entry
-        .szExeFile
-        .iter()
-        .position(|&c| c == 0)
-        .unwrap_or(entry.szExeFile.len());
-    String::from_utf16_lossy(&entry.szExeFile[..end])
-}
-
-fn normalize(path: &str) -> String {
-    path.trim()
-        .trim_start_matches("\\\\?\\")
-        .replace('/', "\\")
-        .to_ascii_lowercase()
-}
-
-fn process_image_path(pid: u32) -> Option<String> {
-    unsafe {
-        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
-        let mut buf = [0u16; 1024];
-        let mut size = buf.len() as u32;
-        let ok = QueryFullProcessImageNameW(
-            handle,
-            PROCESS_NAME_WIN32,
-            PWSTR(buf.as_mut_ptr()),
-            &mut size,
-        )
-        .is_ok();
-        let _ = CloseHandle(handle);
-        if !ok {
-            return None;
-        }
-        Some(normalize(&String::from_utf16_lossy(&buf[..size as usize])))
-    }
-}
-
-#[derive(Clone)]
-struct ExeTarget {
-    name: String,
-    full: Option<String>,
-}
-
-fn windows_for_target(target: &ExeTarget) -> Option<HWND> {
-    let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) }.ok()?;
-    let mut entry = PROCESSENTRY32W::default();
-    entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
-
-    let mut found = None;
-    if unsafe { Process32FirstW(snapshot, &mut entry) }.is_ok() {
-        loop {
-            if process_exe_name(&entry).eq_ignore_ascii_case(&target.name) {
-                let pid = entry.th32ProcessID;
-                if pid != 0 && pid != std::process::id() {
-                    let same = match &target.full {
-                        Some(full) => process_image_path(pid).as_deref() == Some(full.as_str()),
-                        None => true,
-                    };
-                    if same {
-                        if let Some(hwnd) = unsafe { find_window(pid) } {
-                            found = Some(hwnd);
-                            break;
-                        }
-                    }
-                }
-            }
-            if unsafe { Process32NextW(snapshot, &mut entry) }.is_err() {
-                break;
-            }
-        }
-    }
-    let _ = unsafe { CloseHandle(snapshot) };
-    found
 }
 
 /// The executable that opens this file (for "focus the app that is already open").
@@ -249,6 +394,20 @@ fn app_exe_name(target: &str) -> Option<String> {
         .map(|n| n.to_string_lossy().to_string())
 }
 
+fn exe_from_path(path: String) -> Option<ExeTarget> {
+    let name = Path::new(&path)
+        .file_name()
+        .map(|n| n.to_string_lossy().to_string())?;
+    // The shell itself is never the app we want to raise.
+    if name.eq_ignore_ascii_case("explorer.exe") {
+        return None;
+    }
+    Some(ExeTarget {
+        name,
+        full: Some(normalize(&path)),
+    })
+}
+
 fn target_exe(kind: &str, target: &str) -> Option<ExeTarget> {
     match kind {
         "app" => {
@@ -266,25 +425,14 @@ fn target_exe(kind: &str, target: &str) -> Option<ExeTarget> {
                 });
             Some(ExeTarget { name, full })
         }
-        "file" => {
-            let path = associated_path(target)?;
-            let name = Path::new(&path)
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())?;
-            Some(ExeTarget {
-                name,
-                full: Some(normalize(&path)),
-            })
-        }
+        "file" => exe_from_path(associated_path(target)?),
         "url" => {
-            let path = protocol_path(target)?;
-            let name = Path::new(&path)
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())?;
-            Some(ExeTarget {
-                name,
-                full: Some(normalize(&path)),
-            })
+            let scheme = target.split(':').next().unwrap_or("http").to_lowercase();
+            // Only web links: other schemes may resolve to the shell/UWP hosts.
+            if scheme != "http" && scheme != "https" {
+                return None;
+            }
+            exe_from_path(protocol_path(target)?)
         }
         _ => None,
     }
@@ -313,10 +461,7 @@ unsafe extern "system" fn title_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
     if !exe.eq_ignore_ascii_case(&ctx.process) {
         return BOOL(1);
     }
-    let mut buf = [0u16; 512];
-    let n = unsafe { GetWindowTextW(hwnd, &mut buf) };
-    let title = String::from_utf16_lossy(&buf[..n.max(0) as usize]).to_lowercase();
-    if title.contains(&ctx.needle) {
+    if window_title(hwnd).to_lowercase().contains(&ctx.needle) {
         ctx.found = Some(hwnd);
         return BOOL(0);
     }
@@ -382,6 +527,12 @@ unsafe fn force_foreground(hwnd: HWND) {
     }
 }
 
+fn focus_existing(key: &str, hwnd: HWND, what: &str) {
+    remember(key, hwnd);
+    unsafe { force_foreground(hwnd) };
+    crate::config::log(&format!("action focus: {what}"));
+}
+
 /// ShellExecute returns immediately; the window usually appears a moment later.
 /// Packaged apps (Notepad, Settings) create their window in another process, so
 /// a brand-new top-level window is used as a fallback.
@@ -391,6 +542,7 @@ fn focus_when_ready(
     before: HashSet<isize>,
     exe: Option<ExeTarget>,
     title: Option<String>,
+    key: String,
 ) {
     std::thread::spawn(move || {
         for tick in 0..30 {
@@ -403,7 +555,7 @@ fn focus_when_ready(
 
             if pid != 0 {
                 if let Some(hwnd) = unsafe { find_window(pid) } {
-                    unsafe { force_foreground(hwnd) };
+                    focus_existing(&key, hwnd, &key);
                     return;
                 }
             }
@@ -411,14 +563,14 @@ fn focus_when_ready(
             // The app may already own a window (e.g. a Notepad tab): raise it.
             if tick == 4 {
                 if let Some(target) = &exe {
-                    if let Some(hwnd) = windows_for_target(target) {
-                        unsafe { force_foreground(hwnd) };
+                    if let Some(hwnd) = window_for_target(target) {
+                        focus_existing(&key, hwnd, &key);
                         return;
                     }
                 }
                 if let Some(name) = &title {
                     if let Some(hwnd) = explorer_window(name) {
-                        unsafe { force_foreground(hwnd) };
+                        focus_existing(&key, hwnd, &key);
                         return;
                     }
                 }
@@ -426,7 +578,7 @@ fn focus_when_ready(
 
             if tick >= 2 {
                 if let Some(hwnd) = new_window_since(&before) {
-                    unsafe { force_foreground(hwnd) };
+                    focus_existing(&key, hwnd, &key);
                     return;
                 }
             }
@@ -449,28 +601,40 @@ pub fn execute(action: &Value) -> Result<(), String> {
     // Invalidate focus attempts from previously opened items.
     let gen = FOCUS_GEN.fetch_add(1, Ordering::SeqCst) + 1;
     let exe = target_exe(kind, &target);
-
-    // A running app is simply raised instead of being started again.
-    if kind == "app" {
-        if let Some(target) = &exe {
-            if let Some(hwnd) = windows_for_target(target) {
-                unsafe { force_foreground(hwnd) };
-                return Ok(());
-            }
-        }
-    }
-
     let focus_title = if kind == "folder" {
         folder_title(&target)
     } else {
         None
     };
+    let key = action_key(kind, &target);
+
+    // Already open: apps and folders are only raised, never restarted.
+    if kind == "app" || kind == "folder" {
+        if let Some(hwnd) = remembered_window(&key, exe.as_ref(), focus_title.as_deref()) {
+            focus_existing(&key, hwnd, &target);
+            return Ok(());
+        }
+        if let Some(target_exe) = &exe {
+            if let Some(hwnd) = window_for_target(target_exe) {
+                focus_existing(&key, hwnd, &target);
+                return Ok(());
+            }
+        }
+        if let Some(title) = &focus_title {
+            if let Some(hwnd) = explorer_window(title) {
+                focus_existing(&key, hwnd, &target);
+                return Ok(());
+            }
+        }
+    }
 
     let op = sys::wide("open");
     let file = sys::wide(&target);
     let params = sys::wide(&args);
     let dir = sys::wide(&workdir);
     let before = snapshot_windows();
+
+    crate::config::log(&format!("action launch: {target}"));
 
     unsafe {
         let mut info = SHELLEXECUTEINFOW::default();
@@ -491,9 +655,9 @@ pub fn execute(action: &Value) -> Result<(), String> {
         if !handle.is_invalid() {
             let pid = GetProcessId(handle);
             let _ = CloseHandle(handle);
-            focus_when_ready(gen, pid, before, exe, focus_title);
+            focus_when_ready(gen, pid, before, exe, focus_title, key);
         } else {
-            focus_when_ready(gen, 0, before, exe, focus_title);
+            focus_when_ready(gen, 0, before, exe, focus_title, key);
         }
     }
     Ok(())
@@ -520,5 +684,56 @@ mod tests {
     fn folder_titles_from_paths() {
         assert_eq!(folder_title(r"C:\Users\me\Projects\"), Some("Projects".into()));
         assert_eq!(folder_title("F:\\Python"), Some("Python".into()));
+    }
+
+    #[test]
+    fn matches_process_strict_and_loose() {
+        let target = ExeTarget {
+            name: "App.exe".into(),
+            full: Some(r"c:\tools\app.exe".into()),
+        };
+        assert!(matches_process(
+            &target,
+            Some("App.exe"),
+            Some(r"c:\tools\app.exe"),
+            true
+        ));
+        assert!(!matches_process(
+            &target,
+            Some("App.exe"),
+            Some(r"d:\other\app.exe"),
+            true
+        ));
+        // Loose pass still finds an app started from another copy.
+        assert!(matches_process(
+            &target,
+            Some("App.exe"),
+            Some(r"d:\other\app.exe"),
+            false
+        ));
+        assert!(!matches_process(&target, Some("Other.exe"), None, false));
+
+        let relative = ExeTarget {
+            name: "wt.exe".into(),
+            full: None,
+        };
+        assert!(matches_process(
+            &relative,
+            Some("wt.exe"),
+            Some(r"c:\windows\wt.exe"),
+            true
+        ));
+    }
+
+    #[test]
+    fn action_keys_ignore_path_style_and_case() {
+        assert_eq!(
+            action_key("app", r"C:\Tools\App.exe"),
+            action_key("app", "c:/tools/app.exe")
+        );
+        assert_ne!(
+            action_key("app", r"C:\Tools\App.exe"),
+            action_key("file", r"C:\Tools\App.exe")
+        );
     }
 }
