@@ -1,6 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import "@fontsource-variable/geist";
-import "@fontsource-variable/bricolage-grotesque";
+import "./fonts.css";
 import { applyDom, t, type Key } from "./i18n";
 import type { Config, Kind, Slot } from "./types";
 

@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use serde_json::Value;
@@ -11,6 +12,9 @@ use windows::Win32::System::Diagnostics::ToolHelp::{
 use windows::Win32::System::Threading::{
     AttachThreadInput, GetCurrentThreadId, GetProcessId, OpenProcess,
     QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    keybd_event, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_MENU,
 };
 use windows::Win32::UI::Shell::{
     AssocQueryStringW, ShellExecuteExW, ASSOCF_NONE, ASSOCSTR_EXECUTABLE, SEE_MASK_FLAG_NO_UI,
@@ -24,6 +28,8 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 use crate::sys;
+
+static FOCUS_GEN: AtomicU64 = AtomicU64::new(0);
 
 fn s<'a>(v: &'a Value, key: &str) -> &'a str {
     v.get(key).and_then(|x| x.as_str()).unwrap_or("")
@@ -205,9 +211,8 @@ fn windows_for_target(target: &ExeTarget) -> Option<HWND> {
 }
 
 /// The executable that opens this file (for "focus the app that is already open").
-fn associated_path(target: &str) -> Option<String> {
-    let ext = Path::new(target).extension()?.to_str()?;
-    let assoc = sys::wide(&format!(".{ext}"));
+fn assoc_executable(assoc: &str) -> Option<String> {
+    let assoc = sys::wide(assoc);
     let verb = sys::wide("open");
     let mut buf = [0u16; 1024];
     let mut len = buf.len() as u32;
@@ -226,6 +231,16 @@ fn associated_path(target: &str) -> Option<String> {
     }
     let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
     Some(String::from_utf16_lossy(&buf[..end]))
+}
+
+fn associated_path(target: &str) -> Option<String> {
+    let ext = Path::new(target).extension()?.to_str()?;
+    assoc_executable(&format!(".{ext}"))
+}
+
+fn protocol_path(target: &str) -> Option<String> {
+    let scheme = target.split(':').next().unwrap_or("http");
+    assoc_executable(scheme)
 }
 
 fn app_exe_name(target: &str) -> Option<String> {
@@ -253,6 +268,16 @@ fn target_exe(kind: &str, target: &str) -> Option<ExeTarget> {
         }
         "file" => {
             let path = associated_path(target)?;
+            let name = Path::new(&path)
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())?;
+            Some(ExeTarget {
+                name,
+                full: Some(normalize(&path)),
+            })
+        }
+        "url" => {
+            let path = protocol_path(target)?;
             let name = Path::new(&path)
                 .file_name()
                 .map(|n| n.to_string_lossy().to_string())?;
@@ -318,25 +343,42 @@ fn folder_title(target: &str) -> Option<String> {
 
 unsafe fn force_foreground(hwnd: HWND) {
     unsafe {
+        if GetForegroundWindow() == hwnd {
+            return;
+        }
         // Only un-minimize; a maximized window must stay maximized.
         if IsIconic(hwnd).as_bool() {
             let _ = ShowWindow(hwnd, SW_RESTORE);
         } else {
             let _ = ShowWindow(hwnd, SW_SHOW);
         }
+
+        // The taskbar's own activation path works without the foreground lock,
+        // so no taskbar button flashes when the window is already open.
+        let _ = SwitchToThisWindow(hwnd, true.into());
+        if GetForegroundWindow() == hwnd {
+            return;
+        }
+
         let fg = GetForegroundWindow();
         let fg_thread = GetWindowThreadProcessId(fg, None);
         let my_thread = GetCurrentThreadId();
-        if fg_thread != 0 && fg_thread != my_thread {
-            // Temporary input attach lifts the foreground lock for this call.
+        let attached = fg_thread != 0 && fg_thread != my_thread;
+        if attached {
             let _ = AttachThreadInput(my_thread, fg_thread, true.into());
             let _ = BringWindowToTop(hwnd);
-            let _ = SetForegroundWindow(hwnd);
+        }
+        let raised = SetForegroundWindow(hwnd).as_bool();
+        if attached {
             let _ = AttachThreadInput(my_thread, fg_thread, false.into());
-        } else {
+        }
+
+        if !raised {
+            // Last resort: a synthetic Alt tap releases the foreground lock.
+            keybd_event(VK_MENU.0 as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
+            keybd_event(VK_MENU.0 as u8, 0, KEYEVENTF_KEYUP, 0);
             let _ = SetForegroundWindow(hwnd);
         }
-        let _ = SwitchToThisWindow(hwnd, true.into());
     }
 }
 
@@ -344,6 +386,7 @@ unsafe fn force_foreground(hwnd: HWND) {
 /// Packaged apps (Notepad, Settings) create their window in another process, so
 /// a brand-new top-level window is used as a fallback.
 fn focus_when_ready(
+    gen: u64,
     pid: u32,
     before: HashSet<isize>,
     exe: Option<ExeTarget>,
@@ -352,6 +395,11 @@ fn focus_when_ready(
     std::thread::spawn(move || {
         for tick in 0..30 {
             std::thread::sleep(Duration::from_millis(100));
+
+            // A newer action owns the focus now; stop fighting with it.
+            if FOCUS_GEN.load(Ordering::SeqCst) != gen {
+                return;
+            }
 
             if pid != 0 {
                 if let Some(hwnd) = unsafe { find_window(pid) } {
@@ -398,6 +446,8 @@ pub fn execute(action: &Value) -> Result<(), String> {
     let args = sys::expand(s(action, "args").trim());
     let workdir = sys::expand(s(action, "workdir").trim());
 
+    // Invalidate focus attempts from previously opened items.
+    let gen = FOCUS_GEN.fetch_add(1, Ordering::SeqCst) + 1;
     let exe = target_exe(kind, &target);
 
     // A running app is simply raised instead of being started again.
@@ -441,9 +491,9 @@ pub fn execute(action: &Value) -> Result<(), String> {
         if !handle.is_invalid() {
             let pid = GetProcessId(handle);
             let _ = CloseHandle(handle);
-            focus_when_ready(pid, before, exe, focus_title);
+            focus_when_ready(gen, pid, before, exe, focus_title);
         } else {
-            focus_when_ready(0, before, exe, focus_title);
+            focus_when_ready(gen, 0, before, exe, focus_title);
         }
     }
     Ok(())
