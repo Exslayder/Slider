@@ -33,6 +33,7 @@ static TRIG: Mutex<Trig> = Mutex::new(Trig::Right);
 static HOLD_MS: AtomicU64 = AtomicU64::new(150);
 static SWALLOW: AtomicBool = AtomicBool::new(true);
 static ENABLED: AtomicBool = AtomicBool::new(true);
+static BLOCK_FULLSCREEN: AtomicBool = AtomicBool::new(true);
 static DOWN: AtomicBool = AtomicBool::new(false);
 static TOKEN: AtomicU64 = AtomicU64::new(0);
 static APP: OnceLock<AppHandle> = OnceLock::new();
@@ -58,6 +59,12 @@ fn parse(code: &str) -> Trig {
 
 pub fn apply_config(cfg: &serde_json::Value) {
     ENABLED.store(cfg["enabled"].as_bool().unwrap_or(true), Ordering::Relaxed);
+    BLOCK_FULLSCREEN.store(
+        cfg["behavior"]["disableInFullscreen"]
+            .as_bool()
+            .unwrap_or(true),
+        Ordering::Relaxed,
+    );
     let t = &cfg["trigger"];
     HOLD_MS.store(
         t["holdMs"].as_u64().unwrap_or(150).clamp(50, 2000),
@@ -169,8 +176,12 @@ unsafe extern "system" fn mouse_proc(code: i32, wp: WPARAM, lp: LPARAM) -> LRESU
         if btn == *TRIG.lock().unwrap() {
             if down {
                 // Never touch input while a fullscreen app owns the screen:
-                // the button must reach the game unchanged.
-                if !ENABLED.load(Ordering::Relaxed) || sys::is_fullscreen_at(sys::cursor_point()) {
+                // the button must reach the game unchanged. Only when the
+                // "disable in fullscreen" option is on.
+                if !ENABLED.load(Ordering::Relaxed)
+                    || (BLOCK_FULLSCREEN.load(Ordering::Relaxed)
+                        && sys::is_fullscreen_at(sys::cursor_point()))
+                {
                     return CallNextHookEx(None, code, wp, lp);
                 }
                 arm(btn);
@@ -215,7 +226,10 @@ unsafe extern "system" fn kb_proc(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT 
     if let Trig::Vk(v) = *TRIG.lock().unwrap() {
         if info.vkCode == v {
             if down {
-                if !ENABLED.load(Ordering::Relaxed) || sys::is_fullscreen_at(sys::cursor_point()) {
+                if !ENABLED.load(Ordering::Relaxed)
+                    || (BLOCK_FULLSCREEN.load(Ordering::Relaxed)
+                        && sys::is_fullscreen_at(sys::cursor_point()))
+                {
                     return CallNextHookEx(None, code, wp, lp);
                 }
                 arm(Trig::Vk(v));

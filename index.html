@@ -7,194 +7,345 @@
     <link rel="stylesheet" href="/src/settings.css" />
   </head>
   <body>
-    <div class="shell">
-      <aside class="side">
-        <div class="brand">
-          <div class="mark" id="brand-mark"></div>
-          <div class="brand-txt">
-            <b>Slider</b>
-            <i>радиальное меню</i>
+    <div class="splash" id="splash">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 64 64" width="40" height="40">
+          <circle cx="32" cy="32" r="30" fill="#f2e0c6"/>
+          <g stroke="#171b21" stroke-width="2.4" stroke-linecap="round">
+            <path d="M41.375 32 L46.43 48.025" />
+            <path d="M36.69 40.12 L25.34 52.51" />
+            <path d="M27.31 40.12 L10.91 36.48" />
+            <path d="M22.63 32 L17.57 15.98" />
+            <path d="M27.31 23.88 L38.66 11.49" />
+            <path d="M36.69 23.88 L53.09 27.52" />
+          </g>
+          <circle cx="32" cy="32" r="5" fill="#ff6a4d" />
+        </svg>
+      </span>
+      <span>Slider</span>
+    </div>
+
+    <div class="app" id="app" hidden>
+      <header class="topbar">
+        <div class="topnav" id="nav">
+          <button
+            class="topnav-menu"
+            id="nav-toggle"
+            type="button"
+            aria-expanded="false"
+            aria-controls="nav-tabs"
+            aria-label="Меню разделов"
+            data-i18n-aria="aria.menu"
+          >
+            <span data-i18n="nav.menu">Меню</span>
+            <svg class="topnav-chevron" viewBox="0 0 12 12" width="11" height="11" aria-hidden="true">
+              <path d="M2.5 4.5 6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+
+          <div
+            class="topnav-tabs"
+            id="nav-tabs"
+            role="tablist"
+            aria-label="Разделы настроек"
+            aria-hidden="true"
+            data-i18n-aria="aria.sections"
+          >
+            <span class="topnav-pill" id="nav-pill" aria-hidden="true"></span>
+            <button type="button" role="tab" tabindex="-1" data-page="general" aria-selected="true">
+              <span class="topnav-icon" aria-hidden="true">
+                <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                  <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" />
+                  <circle cx="6" cy="4.5" r="1.6" fill="currentColor" stroke="none" />
+                  <circle cx="10.5" cy="8" r="1.6" fill="currentColor" stroke="none" />
+                  <circle cx="7.5" cy="11.5" r="1.6" fill="currentColor" stroke="none" />
+                </svg>
+              </span>
+              <span data-i18n="nav.general">Общее</span>
+            </button>
+            <button type="button" role="tab" tabindex="-1" data-page="ring" aria-selected="false">
+              <span class="topnav-icon" aria-hidden="true">
+                <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5">
+                  <circle cx="8" cy="8" r="5.4" />
+                  <circle cx="8" cy="2.6" r="1.35" fill="currentColor" stroke="none" />
+                  <circle cx="13.4" cy="8" r="1.35" fill="currentColor" stroke="none" />
+                  <circle cx="8" cy="13.4" r="1.35" fill="currentColor" stroke="none" />
+                  <circle cx="2.6" cy="8" r="1.35" fill="currentColor" stroke="none" />
+                </svg>
+              </span>
+              <span data-i18n="nav.ring">Кольцо</span>
+            </button>
+            <button type="button" role="tab" tabindex="-1" data-page="look" aria-selected="false">
+              <span class="topnav-icon" aria-hidden="true">
+                <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M8 1.8a6.2 6.2 0 1 0 0 12.4c.9 0 1.4-.6 1.4-1.3 0-.8-.6-1.1-.6-1.8 0-.7.5-1.2 1.3-1.2h1.2A2.9 2.9 0 0 0 14.2 7 5.2 5.2 0 0 0 8 1.8Z" />
+                  <circle cx="5.4" cy="6.2" r=".9" fill="currentColor" stroke="none" />
+                  <circle cx="8" cy="4.6" r=".9" fill="currentColor" stroke="none" />
+                  <circle cx="10.6" cy="6.2" r=".9" fill="currentColor" stroke="none" />
+                </svg>
+              </span>
+              <span data-i18n="nav.look">Вид</span>
+            </button>
+            <button type="button" role="tab" tabindex="-1" data-page="about" aria-selected="false">
+              <span class="topnav-icon" aria-hidden="true">
+                <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                  <circle cx="8" cy="8" r="6" />
+                  <path d="M8 7.2v4" />
+                  <circle cx="8" cy="4.9" r=".85" fill="currentColor" stroke="none" />
+                </svg>
+              </span>
+              <span data-i18n="nav.about">О программе</span>
+            </button>
           </div>
         </div>
+      </header>
 
-        <nav class="tabs" id="tabs">
-          <button class="on" data-tab="general">Общее</button>
-          <button data-tab="ring">Кольцо</button>
-          <button data-tab="look">Вид</button>
-          <button data-tab="about">О программе</button>
-        </nav>
+      <main class="content">
+        <div class="page">
+          <header class="page-header">
+            <div class="page-heading">
+              <h1 id="page-title">Общее</h1>
+              <p id="page-sub">Кнопка вызова, порог удержания и поведение меню.</p>
+            </div>
+          </header>
 
-        <div class="side-foot">
-          <label class="switch">
-            <input type="checkbox" id="enabled" />
-            <span class="track"><span class="thumb"></span></span>
-            <span class="lbl">Включено</span>
-          </label>
-          <button class="primary" id="preview">Открыть меню</button>
-          <div class="hint" id="trigger-hint">Правая кнопка · удержание</div>
+          <section class="page-body" data-page="general">
+            <section class="card settings-card">
+              <h2 data-i18n="menu.title">Меню</h2>
+
+              <div class="tool-row">
+                <div class="tool-info">
+                  <span class="tool-name" data-i18n="menu.enabled">Меню включено</span>
+                  <span class="muted small" data-i18n="menu.enabled.sub">Пока выключено, кнопка вызова работает как обычно.</span>
+                </div>
+                <button class="switch" id="enabled" type="button" role="switch" aria-checked="true" aria-label="Меню включено" data-i18n-aria="menu.enabled">
+                  <span class="switch-knob"></span>
+                </button>
+              </div>
+
+              <div class="tool-row">
+                <div class="tool-info">
+                  <span class="tool-name" data-i18n="menu.trigger">Кнопка вызова</span>
+                  <span class="muted small" id="trigger-hint">ПКМ · удержание 150 мс</span>
+                </div>
+                <button class="picker" id="trigger-btn" type="button">
+                  <span id="trigger-name">Правая кнопка мыши</span>
+                  <em id="trigger-action" data-i18n="capture.assign">назначить</em>
+                </button>
+              </div>
+
+              <div class="tool-row">
+                <div class="tool-info">
+                  <span class="tool-name" data-i18n="menu.hold">Порог удержания</span>
+                  <span class="muted small" data-i18n="menu.hold.sub">Меню появляется, если удерживать кнопку дольше порога.</span>
+                </div>
+                <div class="range">
+                  <input type="range" id="hold" min="80" max="500" step="10" aria-label="Порог удержания" data-i18n-aria="menu.hold" />
+                  <output id="hold-val">150 мс</output>
+                </div>
+              </div>
+
+              <div class="tool-row">
+                <div class="tool-info">
+                  <span class="tool-name" data-i18n="menu.swallow">Перехватывать кнопку</span>
+                  <span class="muted small" data-i18n="menu.swallow.sub">Короткий клик всё равно сработает как обычно.</span>
+                </div>
+                <button class="switch" id="swallow" type="button" role="switch" aria-checked="true" aria-label="Перехватывать кнопку" data-i18n-aria="menu.swallow">
+                  <span class="switch-knob"></span>
+                </button>
+              </div>
+            </section>
+
+            <section class="card settings-card">
+              <h2 data-i18n="behavior.title">Поведение</h2>
+
+              <div class="tool-row">
+                <div class="tool-info">
+                  <span class="tool-name" data-i18n="behavior.fullscreen">Отключать в полноэкранных приложениях</span>
+                  <span class="muted small" data-i18n="behavior.fullscreen.sub">Меню не открывается в играх и на полном экране.</span>
+                </div>
+                <button class="switch" id="fullscreen" type="button" role="switch" aria-checked="true" aria-label="Отключать в полноэкранных приложениях" data-i18n-aria="behavior.fullscreen">
+                  <span class="switch-knob"></span>
+                </button>
+              </div>
+
+              <div class="tool-row">
+                <div class="tool-info">
+                  <span class="tool-name" data-i18n="behavior.autostart">Запускать вместе с Windows</span>
+                  <span class="muted small" data-i18n="behavior.autostart.sub">Свёрнуто в трей, без окна настроек.</span>
+                </div>
+                <button class="switch" id="autostart" type="button" role="switch" aria-checked="false" aria-label="Запускать вместе с Windows" data-i18n-aria="behavior.autostart">
+                  <span class="switch-knob"></span>
+                </button>
+              </div>
+
+              <div class="tool-row">
+                <div class="tool-info">
+                  <span class="tool-name" data-i18n="behavior.language">Язык интерфейса</span>
+                  <span class="muted small" data-i18n="behavior.language.sub">Названия секторов в меню и подписи под центром.</span>
+                </div>
+                <div class="rubber" id="lang" role="radiogroup" aria-label="Язык интерфейса" data-i18n-aria="behavior.language">
+                  <div class="rubber-inner">
+                    <span class="rubber-pill" aria-hidden="true"></span>
+                    <div class="rubber-row base">
+                      <button class="rubber-option" type="button" role="radio" data-value="ru" aria-checked="true">Русский</button>
+                      <button class="rubber-option" type="button" role="radio" data-value="en" aria-checked="false">English</button>
+                    </div>
+                    <div class="rubber-row top" aria-hidden="true">
+                      <div class="rubber-option">Русский</div>
+                      <div class="rubber-option">English</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </section>
+
+          <section class="page-body" data-page="ring" hidden>
+            <section class="card settings-card ring-card">
+              <div class="settings-head">
+                <div class="tool-info">
+                  <h2 data-i18n="ring.title">Секторы</h2>
+                  <span class="muted small" data-i18n="ring.sub">Пустой слот скрывается из меню. Без путей кольцо не откроется.</span>
+                </div>
+                <button class="btn btn-ghost" id="add-slot" type="button" data-i18n="ring.add">Добавить сектор</button>
+              </div>
+              <div class="slots" id="slots"></div>
+            </section>
+          </section>
+
+          <section class="page-body" data-page="look" hidden>
+            <section class="card settings-card">
+              <h2 data-i18n="look.accent">Акцент</h2>
+              <div class="tool-row">
+                <div class="tool-info">
+                  <span class="tool-name" data-i18n="look.color">Цвет подсветки</span>
+                  <span class="muted small" data-i18n="look.color.sub">Выбранный сектор, указатель и центр меню.</span>
+                </div>
+                <div class="swatches" id="swatches"></div>
+              </div>
+              <div class="tool-row">
+                <div class="tool-info">
+                  <span class="tool-name" data-i18n="look.custom">Свой цвет</span>
+                  <span class="muted small" data-i18n="look.custom.sub">Любой оттенок для акцента.</span>
+                </div>
+                <input type="color" id="accent" aria-label="Свой цвет акцента" data-i18n-aria="look.custom" />
+              </div>
+            </section>
+
+            <section class="card settings-card">
+              <h2 data-i18n="look.geometry">Геометрия</h2>
+              <div class="tool-row">
+                <div class="tool-info">
+                  <span class="tool-name" data-i18n="look.radius">Радиус кольца</span>
+                  <span class="muted small" data-i18n="look.radius.sub">Расстояние от центра до иконок.</span>
+                </div>
+                <div class="range">
+                  <input type="range" id="radius" min="90" max="260" step="2" aria-label="Радиус кольца" data-i18n-aria="look.radius" />
+                  <output id="radius-val">152</output>
+                </div>
+              </div>
+              <div class="tool-row">
+                <div class="tool-info">
+                  <span class="tool-name" data-i18n="look.dead">Центр отмены</span>
+                  <span class="muted small" data-i18n="look.dead.sub">Зона, в которой меню ничего не выбирает.</span>
+                </div>
+                <div class="range">
+                  <input type="range" id="dead" min="40" max="90" step="2" aria-label="Центр отмены" data-i18n-aria="look.dead" />
+                  <output id="dead-val">58</output>
+                </div>
+              </div>
+            </section>
+
+            <section class="card settings-card">
+              <h2 data-i18n="look.motion">Иконки и анимация</h2>
+              <div class="tool-row">
+                <div class="tool-info">
+                  <span class="tool-name" data-i18n="look.iconSize">Размер иконки</span>
+                  <span class="muted small" data-i18n="look.iconSize.sub">Сторона плитки сектора.</span>
+                </div>
+                <div class="range">
+                  <input type="range" id="iconsize" min="26" max="100" step="2" aria-label="Размер иконки" data-i18n-aria="look.iconSize" />
+                  <output id="iconsize-val">40</output>
+                </div>
+              </div>
+              <div class="tool-row">
+                <div class="tool-info">
+                  <span class="tool-name" data-i18n="look.zoom">Время раскрытия</span>
+                  <span class="muted small" data-i18n="look.zoom.sub">Скорость появления и закрытия кольца.</span>
+                </div>
+                <div class="range">
+                  <input type="range" id="zoom" min="100" max="600" step="10" aria-label="Время раскрытия" data-i18n-aria="look.zoom" />
+                  <output id="zoom-val">300 мс</output>
+                </div>
+              </div>
+              <div class="tool-row">
+                <div class="tool-info">
+                  <span class="tool-name" data-i18n="look.pspeed">Скорость указателя</span>
+                  <span class="muted small" data-i18n="look.pspeed.sub">Как быстро стрелка догоняет курсор.</span>
+                </div>
+                <div class="range">
+                  <input type="range" id="pspeed" min="0.4" max="2.5" step="0.1" aria-label="Скорость указателя" data-i18n-aria="look.pspeed" />
+                  <output id="pspeed-val">×1.0</output>
+                </div>
+              </div>
+              <div class="tool-row">
+                <div class="tool-info">
+                  <span class="tool-name" data-i18n="look.centerIcon">Иконка в центре</span>
+                  <span class="muted small" data-i18n="look.centerIcon.sub">Плитка выбранного сектора в середине кольца.</span>
+                </div>
+                <button class="switch" id="center-icon" type="button" role="switch" aria-checked="false" aria-label="Иконка в центре" data-i18n-aria="look.centerIcon">
+                  <span class="switch-knob"></span>
+                </button>
+              </div>
+              <div class="tool-row">
+                <div class="tool-info">
+                  <span class="tool-name" data-i18n="look.caption">Название под центром</span>
+                  <span class="muted small" data-i18n="look.caption.sub">Подпись выбранного сектора.</span>
+                </div>
+                <button class="switch" id="center-caption" type="button" role="switch" aria-checked="true" aria-label="Название под центром" data-i18n-aria="look.caption">
+                  <span class="switch-knob"></span>
+                </button>
+              </div>
+            </section>
+          </section>
+
+          <section class="page-body" data-page="about" hidden>
+            <section class="card settings-card">
+              <h2>Slider</h2>
+              <div class="tool-row">
+                <div class="tool-info">
+                  <span class="tool-name" data-i18n="about.version">Версия</span>
+                  <span class="muted small" data-i18n="about.version.sub">Круговое меню для Windows. Работает поверх окон, не забирая фокус.</span>
+                </div>
+                <span class="chip" id="version">0.1.0</span>
+              </div>
+              <div class="tool-row">
+                <div class="tool-info">
+                  <span class="tool-name" data-i18n="about.config">Конфиг</span>
+                  <span class="muted small path" id="cfg-path">—</span>
+                </div>
+                <button class="btn btn-ghost" id="open-config" type="button" data-i18n="about.openFolder">Открыть папку</button>
+              </div>
+            </section>
+
+            <section class="card settings-card">
+              <h2 data-i18n="about.reset">Сброс</h2>
+              <div class="tool-row">
+                <div class="tool-info">
+                  <span class="tool-name" data-i18n="about.resetRow">Вернуть настройки по умолчанию</span>
+                  <span class="muted small" data-i18n="about.resetRow.sub">Секторы, вид и поведение станут как после установки.</span>
+                </div>
+                <button class="btn btn-danger" id="reset" type="button" data-i18n="about.resetBtn">Сбросить</button>
+              </div>
+              <p class="muted small" data-i18n="about.note">Удаление: выход из трея, удалить папку программы и, если нужен, ключ автозапуска.</p>
+            </section>
+          </section>
         </div>
-      </aside>
-
-      <main class="main">
-        <header class="head">
-          <h1 id="page-title">Общее</h1>
-          <div class="status" id="status"><span class="dot"></span><span id="status-text">загрузка…</span></div>
-        </header>
-
-        <section class="panel on" id="tab-general">
-          <div class="card">
-            <div class="card-head">
-              <h2>Кнопка вызова</h2>
-              <p>Меню появляется, если удерживать кнопку дольше порога.</p>
-            </div>
-            <div class="field">
-              <span class="k">Кнопка</span>
-              <button class="picker" id="trigger-btn"><span id="trigger-name">Правая кнопка мыши</span><em>назначить</em></button>
-            </div>
-            <div class="field">
-              <span class="k">Порог удержания</span>
-              <div class="range">
-                <input type="range" id="hold" min="80" max="500" step="10" />
-                <output id="hold-val">150 мс</output>
-              </div>
-            </div>
-            <label class="check">
-              <input type="checkbox" id="swallow" />
-              <span class="box"></span>
-              <span>Перехватывать кнопку. Короткий клик всё равно сработает как обычно.</span>
-            </label>
-          </div>
-
-          <div class="card">
-            <div class="card-head">
-              <h2>Поведение</h2>
-              <p>Автозапуск и защита от помех.</p>
-            </div>
-            <label class="check">
-              <input type="checkbox" id="fullscreen" />
-              <span class="box"></span>
-              <span>Отключать меню в полноэкранных приложениях и играх</span>
-            </label>
-            <label class="check">
-              <input type="checkbox" id="autostart" />
-              <span class="box"></span>
-              <span>Запускать вместе с Windows (свёрнуто в трей)</span>
-            </label>
-            <div class="field">
-              <span class="k">Язык интерфейса</span>
-              <select class="inp" id="lang">
-                <option value="ru">Русский</option>
-                <option value="en">English</option>
-              </select>
-            </div>
-          </div>
-        </section>
-
-        <section class="panel" id="tab-ring">
-          <div class="card intro">
-            <div class="card-head">
-              <h2>Секторы</h2>
-              <p>Пустой слот скрывается из меню. Только иконки, без панелей.</p>
-            </div>
-          </div>
-          <div class="slots" id="slots"></div>
-        </section>
-
-        <section class="panel" id="tab-look">
-          <div class="card">
-            <div class="card-head">
-              <h2>Акцент</h2>
-              <p>Цвет подсветки выбранного сектора.</p>
-            </div>
-            <div class="swatches" id="swatches"></div>
-            <div class="field">
-              <span class="k">Свой цвет</span>
-              <input type="color" id="accent" />
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="card-head">
-              <h2>Геометрия</h2>
-              <p>Размер кольца и центральной зоны отмены.</p>
-            </div>
-            <div class="field">
-              <span class="k">Радиус</span>
-              <div class="range">
-                <input type="range" id="radius" min="90" max="260" step="2" />
-                <output id="radius-val">152</output>
-              </div>
-            </div>
-            <div class="field">
-              <span class="k">Центр отмены</span>
-              <div class="range">
-                <input type="range" id="dead" min="40" max="90" step="2" />
-                <output id="dead-val">58</output>
-              </div>
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="card-head">
-              <h2>Иконки и анимация</h2>
-              <p>Параметры из OPie: размер иконок, время раскрытия, скорость указателя.</p>
-            </div>
-            <div class="field">
-              <span class="k">Размер иконки</span>
-              <div class="range">
-                <input type="range" id="iconsize" min="26" max="56" step="2" />
-                <output id="iconsize-val">40</output>
-              </div>
-            </div>
-            <div class="field">
-              <span class="k">Время раскрытия</span>
-              <div class="range">
-                <input type="range" id="zoom" min="100" max="600" step="10" />
-                <output id="zoom-val">300 мс</output>
-              </div>
-            </div>
-            <div class="field">
-              <span class="k">Скорость указателя</span>
-              <div class="range">
-                <input type="range" id="pspeed" min="0.4" max="2.5" step="0.1" />
-                <output id="pspeed-val">×1.0</output>
-              </div>
-            </div>
-            <label class="check">
-              <input type="checkbox" id="center-icon" />
-              <span class="box"></span>
-              <span>Показывать иконку в центре</span>
-            </label>
-            <label class="check">
-              <input type="checkbox" id="center-caption" />
-              <span class="box"></span>
-              <span>Показывать название под центром</span>
-            </label>
-          </div>
-        </section>
-
-        <section class="panel" id="tab-about">
-          <div class="card">
-            <div class="card-head">
-              <h2>Slider <span class="ver" id="version">0.1.0</span></h2>
-              <p>Круговое меню для Windows. Работает поверх окон, не забирая фокус.</p>
-            </div>
-            <div class="kv">
-              <div><span>Конфиг</span><code id="cfg-path">—</code></div>
-              <div><span>Трей</span><code>правый клик по иконке</code></div>
-              <div><span>Автозапуск</span><code>HKCU\...\Run\Slider</code></div>
-            </div>
-            <div class="row gap">
-              <button class="btn" id="open-config">Открыть папку конфига</button>
-              <button class="btn danger" id="reset">Сбросить настройки</button>
-            </div>
-            <p class="note">Удаление: выход из трея, удалить папку программы и, если нужен, ключ автозапуска.</p>
-          </div>
-        </section>
       </main>
     </div>
 
-    <div id="toast">Сохранено</div>
+    <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
     <script type="module" src="/src/settings.ts"></script>
   </body>
 </html>

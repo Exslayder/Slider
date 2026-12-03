@@ -9,7 +9,7 @@ mod sys;
 mod tray;
 
 use serde_json::{json, Value};
-use tauri::{AppHandle, Emitter, Manager, WindowEvent};
+use tauri::{AppHandle, Emitter, WindowEvent};
 
 #[tauri::command]
 fn get_config() -> Value {
@@ -22,6 +22,7 @@ fn save_config(app: AppHandle, cfg: Value) -> Result<(), String> {
     hooks::apply_config(&cfg);
     let auto = cfg["behavior"]["autostart"].as_bool().unwrap_or(false);
     sys::apply_autostart(auto)?;
+    tray::retitle(&app);
     let _ = app.emit_to("overlay", "config-changed", cfg);
     Ok(())
 }
@@ -31,6 +32,7 @@ fn reset_config(app: AppHandle) -> Result<Value, String> {
     let value = config::reset()?;
     hooks::apply_config(&value);
     sys::apply_autostart(value["behavior"]["autostart"].as_bool().unwrap_or(false))?;
+    tray::retitle(&app);
     let _ = app.emit_to("overlay", "config-changed", value.clone());
     Ok(value)
 }
@@ -44,11 +46,6 @@ fn get_status() -> Value {
         "fullscreen": sys::is_fullscreen(),
         "enabled": config::get()["enabled"].as_bool().unwrap_or(true),
     })
-}
-
-#[tauri::command]
-fn preview_menu(app: AppHandle) {
-    overlay::open(&app, true);
 }
 
 #[tauri::command]
@@ -69,11 +66,14 @@ fn icon_data_url(path: String) -> Option<String> {
 #[tauri::command]
 async fn pick_path(app: AppHandle, kind: String) -> Option<String> {
     use tauri_plugin_dialog::DialogExt;
-    let builder = app.dialog().file();
-    let picked = if kind == "folder" {
-        builder.blocking_pick_folder()
-    } else {
-        builder.blocking_pick_file()
+    let picked = match kind.as_str() {
+        "folder" => app.dialog().file().blocking_pick_folder(),
+        "image" => app
+            .dialog()
+            .file()
+            .add_filter("Images", &["png", "ico", "jpg", "jpeg", "webp", "gif", "bmp", "svg"])
+            .blocking_pick_file(),
+        _ => app.dialog().file().blocking_pick_file(),
     };
     picked
         .and_then(|p| p.into_path().ok())
@@ -108,11 +108,10 @@ fn run() {
         return;
     }
 
-    let first_run = config::init();
+    config::init();
     let cfg = config::get();
     hooks::apply_config(&cfg);
     let _ = sys::apply_autostart(cfg["behavior"]["autostart"].as_bool().unwrap_or(false));
-    let hidden = std::env::args().any(|a| a == "--hidden");
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -121,7 +120,6 @@ fn run() {
             save_config,
             reset_config,
             get_status,
-            preview_menu,
             menu_closed,
             execute_action,
             icon_data_url,
@@ -153,12 +151,6 @@ fn run() {
                 overlay::demo(&handle);
             }
 
-            if first_run || !hidden {
-                if let Some(w) = app.get_webview_window("settings") {
-                    let _ = w.show();
-                    let _ = w.set_focus();
-                }
-            }
             Ok(())
         })
         .run(tauri::generate_context!())

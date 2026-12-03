@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "enabled": true,
   "language": "ru",
   "trigger": {
@@ -23,21 +23,6 @@
     "showCenterCaption": true
   },
   "ring": {
-    "slots": [
-      {
-        "id": "terminal",
-        "label": "Терминал",
-        "labelEn": "Terminal",
-        "kind": "app",
-        "target": "wt.exe"
-      },
-      {
-        "id": "cmd",
-        "label": "CMD",
-        "labelEn": "CMD",
-        "kind": "app",
-        "target": "cmd.exe"
-      }
-    ]
+    "slots": []
   }
 }

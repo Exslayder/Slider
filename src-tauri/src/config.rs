@@ -50,6 +50,23 @@ pub fn init() -> bool {
         merged["version"] = json!(2);
         let _ = save(&merged);
     }
+    // v3: a fresh ring is empty. Drop the untouched Terminal + CMD pair once,
+    // keeping any ring the user actually edited.
+    if merged["version"].as_u64().unwrap_or(0) < 3 {
+        let legacy = merged["ring"]["slots"]
+            .as_array()
+            .map(|slots| {
+                let ids: Vec<&str> = slots.iter().filter_map(|s| s["id"].as_str()).collect();
+                let targets: Vec<&str> = slots.iter().filter_map(|s| s["target"].as_str()).collect();
+                ids == ["terminal", "cmd"] && targets == ["wt.exe", "cmd.exe"]
+            })
+            .unwrap_or(false);
+        if legacy {
+            merged["ring"] = json!({ "slots": [] });
+        }
+        merged["version"] = json!(3);
+        let _ = save(&merged);
+    }
     let _ = CFG.set(Mutex::new(merged.clone()));
     if first {
         let _ = save(&merged);

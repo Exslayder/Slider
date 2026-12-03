@@ -18,11 +18,12 @@ function pointerMul(): number {
   return Math.max(0.4, Math.min(3, Number.isFinite(v) ? v : 1));
 }
 
-const stage = document.getElementById("stage") as HTMLElement;const svg = document.getElementById("ring") as unknown as SVGSVGElement;
+const stage = document.getElementById("stage") as HTMLElement;
+const svg = document.getElementById("ring") as unknown as SVGSVGElement;
 const wheel = document.getElementById("wheel") as unknown as SVGGElement;
 const hub = document.getElementById("hub") as HTMLElement;
 const hubIcon = document.getElementById("hub-icon") as HTMLElement;
-const hubTitle = document.getElementById("hub-title") as HTMLElement;
+const slotLabel = document.getElementById("slot-label") as HTMLElement;
 
 let cfg: Config | null = null;
 let iconCache: Record<string, string> = {};
@@ -136,8 +137,14 @@ function sectorPath(r0: number, r1: number, a0: number, a1: number): string {
   ].join(" ");
 }
 
+function iconPath(slot: Slot): string {
+  const custom = (slot.icon || "").trim();
+  if (custom) return custom;
+  return slot.kind === "url" ? "" : (slot.target || "").trim();
+}
+
 function iconKey(slot: Slot): string {
-  return slot.kind === "url" ? "" : (slot.target || "").toLowerCase();
+  return iconPath(slot).toLowerCase();
 }
 
 function iconFor(slot: Slot): string | undefined {
@@ -152,7 +159,8 @@ function activeSlots(list: Slot[]): Slot[] {
 function preloadIcons(slots: Slot[]) {
   const targets = new Set<string>();
   for (const s of slots) {
-    if (s.kind !== "url" && s.target) targets.add(s.target);
+    const p = iconPath(s);
+    if (p) targets.add(p);
   }
   for (const t of targets) {
     const k = t.toLowerCase();
@@ -235,7 +243,7 @@ function buildWheel(list: Slot[]) {
         }),
       );
     } else {
-      const title = slot ? slotTitle(slot, cfg?.language || "ru") : "?";
+      const title = slot ? slotTitle(slot) : "?";
       const text = svgEl("text", {
         class: "glyph",
         "text-anchor": "middle",
@@ -340,7 +348,7 @@ function applyAppearance() {
   const a = cfg.appearance;
   geom.r1 = Math.max(90, Math.min(260, a.radius));
   geom.r0 = Math.max(40, Math.min(geom.r1 - 30, a.deadZone));
-  geom.icon = Math.max(26, Math.min(56, a.iconSize));
+  geom.icon = Math.max(26, Math.min(100, a.iconSize));
   document.documentElement.style.setProperty("--accent", a.accent);
 }
 
@@ -373,6 +381,7 @@ function setSelection(idx: number, force = false) {
   if (selPointer) selPointer.classList.toggle("on", has);
   hub.classList.toggle("show", has);
   updateHub(has ? items[idx] : null);
+  placeLabel(idx);
   // Play the entrance only on the first pick of an open; re-hover stays quiet.
   if (prev < 0 && idx >= 0) {
     wheel.classList.remove("enter");
@@ -392,7 +401,7 @@ function setHubIcon(slot: Slot | null) {
   const url = iconFor(slot);
   if (url) hubIcon.style.backgroundImage = `url("${url}")`;
   else
-    hubIcon.textContent = (slotTitle(slot, cfg?.language || "ru") || "?")
+    hubIcon.textContent = (slotTitle(slot) || "?")
       .trim()
       .slice(0, 1)
       .toUpperCase();
@@ -400,17 +409,39 @@ function setHubIcon(slot: Slot | null) {
 
 function updateHub(slot: Slot | null) {
   const showIcon = cfg?.appearance.showCenterIcon !== false;
-  const showCaption = cfg?.appearance.showCenterCaption !== false;
   hubIcon.classList.toggle("off", !showIcon);
-  hubTitle.classList.toggle("off", !showCaption);
   if (!slot) {
     hubIcon.style.backgroundImage = "";
     hubIcon.textContent = "";
-    hubTitle.textContent = "";
     return;
   }
   setHubIcon(slot);
-  hubTitle.textContent = slotTitle(slot, cfg?.language || "ru");
+}
+
+// The title belongs to the hovered tile: above the icons of the upper half
+// (the horizontal middle counts as upper), below the icons of the lower half.
+function placeLabel(idx: number) {
+  const show = idx >= 0 && cfg?.appearance.showCenterCaption !== false;
+  slotLabel.classList.toggle("on", show);
+  if (!show) return;
+
+  const slot = items[idx];
+  if (!slot) return;
+
+  const step = TAU / Math.max(1, items.length);
+  const mid = -Math.PI / 2 + idx * step;
+  const c = toCss();
+  const rm = (geom.r0 + geom.r1) / 2;
+  const x = c.cx + Math.cos(mid) * rm;
+  const y = c.cy + Math.sin(mid) * rm;
+  const above = Math.sin(mid) <= 0;
+  // The hovered tile scales to 1.10, so half of that plus a small air gap.
+  const gap = geom.icon * 0.55 + 9;
+
+  slotLabel.textContent = slotTitle(slot);
+  slotLabel.style.left = `${x}px`;
+  slotLabel.style.top = `${y + (above ? -gap : gap)}px`;
+  slotLabel.style.transform = `translate(-50%, ${above ? "-100%" : "0"})`;
 }
 
 function toCss(): { cx: number; cy: number; x: number; y: number } {
@@ -533,6 +564,7 @@ function closeMenu(run: boolean) {
     wheel.innerHTML = "";
     meta = [];
     active = -1;
+    slotLabel.classList.remove("on");
     invoke("menu_closed").catch(() => {});
   };
 
@@ -682,6 +714,3 @@ window.addEventListener("error", (e) => {
 window.addEventListener("unhandledrejection", (e) => {
   invoke("log_js", { msg: "rejection: " + String((e as PromiseRejectionEvent).reason) }).catch(() => {});
 });
-
-
-

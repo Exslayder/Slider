@@ -26,9 +26,41 @@ pub fn for_path(path: &str) -> Option<String> {
     value
 }
 
+fn image_mime(path: &str) -> Option<&'static str> {
+    let ext = std::path::Path::new(path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())?;
+    match ext.as_str() {
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "webp" => Some("image/webp"),
+        "gif" => Some("image/gif"),
+        "bmp" => Some("image/bmp"),
+        "svg" => Some("image/svg+xml"),
+        "ico" => Some("image/x-icon"),
+        _ => None,
+    }
+}
+
+// A custom icon is shown as-is, so an image file goes straight to the webview
+// instead of the shell's generic "picture file" glyph.
+fn image_data_url(path: &str, mime: &str) -> Option<String> {
+    const MAX: u64 = 4 * 1024 * 1024;
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > MAX {
+        return None;
+    }
+    let bytes = std::fs::read(path).ok()?;
+    Some(format!("data:{mime};base64,{}", STANDARD.encode(bytes)))
+}
+
 fn extract(path: &str) -> Option<String> {
     if path.contains("://") || path.starts_with("ms-") || path.starts_with("shell:") {
         return None;
+    }
+    if let Some(mime) = image_mime(path) {
+        return image_data_url(path, mime);
     }
     unsafe {
         let p = std::path::Path::new(path);

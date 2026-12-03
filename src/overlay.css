@@ -224,21 +224,27 @@ body {
   filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.7));
 }
 
-#hub-title {
+#slot-label {
   position: absolute;
   left: 0;
-  top: 48px;
-  width: 240px;
-  transform: translateX(-50%);
-  text-align: center;
+  top: 0;
+  max-width: 280px;
   font-size: 13px;
   font-weight: 600;
   line-height: 1.2;
-  color: color-mix(in srgb, var(--accent) 85%, white 15%);
-  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9), 0 0 12px rgba(0, 0, 0, 0.5);
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  color: color-mix(in srgb, var(--accent) 85%, white 15%);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.9), 0 0 12px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+  will-change: left, top, transform;
+}
+
+#slot-label.on {
+  opacity: 1;
 }
 
 .off {
