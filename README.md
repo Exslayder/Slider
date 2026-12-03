@@ -15,6 +15,7 @@
   <a href="https://github.com/Exslayder/Slider/releases"><img src="https://img.shields.io/github/downloads/Exslayder/Slider/total?style=flat-square" alt="Downloads"></a>
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=flat-square" alt="Windows 10/11">
   <img src="https://img.shields.io/badge/Tauri%202-Rust-24C8DB?style=flat-square" alt="Tauri 2 + Rust">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-3ce0c8?style=flat-square" alt="MIT"></a>
 </p>
 
 <p align="center">
@@ -158,3 +159,7 @@ npm run tauri build
 - Античиты, блокирующие низкоуровневые хуки, не дадут меню открыться в игре — это ограничение метода.
 - Прозрачное окно поверх эксклюзивного фуллскрина не рисуется, поэтому там меню и отключено.
 - Подпись кода отсутствует: SmartScreen может показать предупреждение при установке.
+
+## Лицензия
+
+Проект распространяется по лицензии [MIT](LICENSE).
