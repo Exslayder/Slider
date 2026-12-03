@@ -81,12 +81,12 @@ pub fn set_autostart(on: bool) -> Result<(), String> {
         if reg(&["add", RUN_KEY, "/v", "Slider", "/t", "REG_SZ", "/d", &value, "/f"]) {
             Ok(())
         } else {
-            Err("не удалось записать автозапуск в реестр".into())
+            Err("autostart_write".into())
         }
     } else if reg(&["delete", RUN_KEY, "/v", "Slider", "/f"]) || !autostart_enabled() {
         Ok(())
     } else {
-        Err("не удалось удалить автозапуск".into())
+        Err("autostart_delete".into())
     }
 }
 
@@ -126,7 +126,7 @@ pub fn open_path(path: &str) -> Result<(), String> {
         if r.0 as isize > 32 {
             Ok(())
         } else {
-            Err(format!("не удалось открыть: {path}"))
+            Err("open_failed".into())
         }
     }
 }

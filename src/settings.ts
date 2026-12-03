@@ -154,8 +154,23 @@ function toast(text: string, kind: "ok" | "error" = "ok") {
   }, 2000);
 }
 
-/* ── Persist ─────────────────────────────────────────────── */
+const ERROR_KEYS: Record<string, Key> = {
+  empty_target: "err.emptyTarget",
+  exec_failed: "err.execFailed",
+  autostart_write: "err.autostartWrite",
+  autostart_delete: "err.autostartDelete",
+  open_failed: "err.openFailed",
+};
 
+// Backend errors are stable codes; OS errors stay as they are.
+function toastError(e: unknown) {
+  const raw = String(e);
+  const key = ERROR_KEYS[raw];
+  const lang = cfg ? cfg.language : "ru";
+  toast(key ? t(lang, key) : t(lang, "toast.error", { msg: raw }), "error");
+}
+
+/* ── Persist ─────────────────────────────────────────────── */
 function save(delay = 350) {
   window.clearTimeout(saveTimer);
   saveTimer = window.setTimeout(persist, delay);
@@ -166,7 +181,7 @@ async function persist() {
     await invoke("save_config", { cfg });
     renderStatus();
   } catch (e) {
-    toast(t(cfg.language, "toast.error", { msg: String(e) }), "error");
+    toastError(e);
   }
 }
 
@@ -622,7 +637,7 @@ function slotCard(slot: Slot, index: number): HTMLElement {
       save(50);
       renderSlots();
     } catch (e) {
-      toast(String(e), "error");
+      toastError(e);
     }
   });
   icoWrap.append(ico);
@@ -720,7 +735,7 @@ function slotCard(slot: Slot, index: number): HTMLElement {
       save(50);
       setIco(ico, slot);
     } catch (e) {
-      toast(String(e), "error");
+      toastError(e);
     }
   });
 
@@ -880,7 +895,7 @@ function bind() {
   });
 
   $("open-config").addEventListener("click", () => {
-    invoke("open_config_dir").catch((e) => toast(String(e), "error"));
+    invoke("open_config_dir").catch((e) => toastError(e));
   });
 
   $("reset").addEventListener("click", async () => {
@@ -892,8 +907,20 @@ function bind() {
       showPage(currentPage);
       toast(t(cfg.language, "toast.reset"));
     } catch (e) {
-      toast(t(cfg.language, "toast.error", { msg: String(e) }), "error");
+      toastError(e);
     }
+  });
+
+  // A pending debounce must not be lost when the window is left or hidden.
+  const flush = () => {
+    if (!saveTimer) return;
+    window.clearTimeout(saveTimer);
+    saveTimer = 0;
+    void persist();
+  };
+  window.addEventListener("blur", flush);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") flush();
   });
 }
 
@@ -966,7 +993,7 @@ async function boot() {
 }
 
 boot().catch((e) => {
-  toast(String(e), "error");
+  toastError(e);
   $("app").hidden = false;
   $("splash").remove();
 });

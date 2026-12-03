@@ -93,6 +93,11 @@ const RU = {
     "Удаление: выход из трея, удалить папку программы и, если нужен, ключ автозапуска.",
 
   "toast.error": "Ошибка: {msg}",
+  "err.emptyTarget": "У действия не указан путь.",
+  "err.execFailed": "Не удалось запустить.",
+  "err.autostartWrite": "Не удалось включить автозапуск.",
+  "err.autostartDelete": "Не удалось отключить автозапуск.",
+  "err.openFailed": "Не удалось открыть папку.",
   "toast.maxSector": "Максимум 12 секторов",
   "toast.resetConfirm": "Вернуть все настройки к значениям по умолчанию?",
   "toast.reset": "Сброшено",
@@ -221,6 +226,11 @@ const EN: Record<Key, string> = {
     "Uninstall: quit from the tray, delete the program folder and, if needed, the autostart key.",
 
   "toast.error": "Error: {msg}",
+  "err.emptyTarget": "The action has no target path.",
+  "err.execFailed": "Could not start the item.",
+  "err.autostartWrite": "Could not enable autostart.",
+  "err.autostartDelete": "Could not disable autostart.",
+  "err.openFailed": "Could not open the folder.",
   "toast.maxSector": "Up to 12 sectors",
   "toast.resetConfirm": "Restore all settings to their defaults?",
   "toast.reset": "Reset",
