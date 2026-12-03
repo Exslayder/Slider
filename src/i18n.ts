@@ -37,7 +37,7 @@ const RU = {
   "behavior.language.sub": "Названия секторов в меню и подписи под центром.",
 
   "ring.title": "Секторы",
-  "ring.sub": "Пустой слот скрывается из меню. Без путей кольцо не откроется.",
+  "ring.sub": "Пустые секторы не показываются в меню. Без путей кольцо не откроется.",
   "ring.add": "Добавить сектор",
   "ring.empty": "Добавьте хотя бы один сектор с путём — иначе меню не откроется.",
 
@@ -104,7 +104,7 @@ const RU = {
   "about.resetRow.sub": "Секторы, вид и поведение станут как после установки.",
   "about.resetBtn": "Сбросить",
   "about.note":
-    "Удаление: выход из трея, удалить папку программы и, если нужен, ключ автозапуска.",
+    "Удаление: Параметры Windows → Приложения → Slider. Конфиг остаётся в %APPDATA%\\Slider.",
 
   "toast.error": "Ошибка: {msg}",
   "err.emptyTarget": "У действия не указан путь.",
@@ -184,7 +184,7 @@ const EN: Record<Key, string> = {
   "behavior.language.sub": "Sector titles in the menu and the centre caption.",
 
   "ring.title": "Sectors",
-  "ring.sub": "An empty slot is hidden from the menu. With no paths the ring never opens.",
+  "ring.sub": "Empty sectors are not shown in the menu. With no paths the ring never opens.",
   "ring.add": "Add sector",
   "ring.empty": "Add at least one sector with a path, otherwise the menu will not open.",
 
@@ -251,7 +251,7 @@ const EN: Record<Key, string> = {
   "about.resetRow.sub": "Sectors, appearance and behaviour return to defaults.",
   "about.resetBtn": "Reset",
   "about.note":
-    "Uninstall: quit from the tray, delete the program folder and, if needed, the autostart key.",
+    "Uninstall: Settings → Apps → Slider. The config stays in %APPDATA%\\Slider.",
 
   "toast.error": "Error: {msg}",
   "err.emptyTarget": "The action has no target path.",
