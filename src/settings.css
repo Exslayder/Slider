@@ -1192,3 +1192,118 @@ input[type="color"]::-webkit-color-swatch {
     animation: none;
   }
 }
+
+/* ── Update island ─────────────────────────────────────────── */
+.update-island {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 95;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 348px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--toast-bg);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  transform-origin: 100% 100%;
+  animation: island-in 0.26s var(--ease);
+}
+
+.update-island[hidden] {
+  display: none;
+}
+
+.update-island.is-out {
+  animation: island-out 0.24s var(--ease) forwards;
+}
+
+@keyframes island-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.88);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes island-out {
+  to {
+    opacity: 0;
+    transform: translateY(10px) scale(0.92);
+  }
+}
+
+.update-ring {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  transform: rotate(-90deg);
+}
+
+.update-ring circle {
+  fill: none;
+  stroke-width: 3.5;
+}
+
+.update-ring-bg {
+  stroke: var(--line);
+}
+
+.update-ring-fg {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  stroke-dasharray: 94.25;
+  transition: stroke-dashoffset 0.35s ease;
+}
+
+.update-copy {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.update-copy b {
+  color: var(--text);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.update-copy span {
+  overflow: hidden;
+  color: var(--text-3);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.update-pct {
+  flex: none;
+  min-width: 42px;
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+body.has-update .toasts {
+  bottom: 104px;
+  transition: bottom 0.26s var(--ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .update-island,
+  .update-island.is-out {
+    animation: none;
+  }
+}

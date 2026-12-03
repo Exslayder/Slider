@@ -328,7 +328,14 @@
                   <span class="tool-name" data-i18n="about.version">Версия</span>
                   <span class="muted small" data-i18n="about.version.sub">Круговое меню для Windows. Работает поверх окон, не забирая фокус.</span>
                 </div>
-                <span class="chip" id="version">0.1.0</span>
+                <span class="chip" id="version">1.0.0</span>
+              </div>
+              <div class="tool-row">
+                <div class="tool-info">
+                  <span class="tool-name" data-i18n="about.updates">Обновления</span>
+                  <span class="muted small" id="update-state" data-i18n="about.notChecked">Проверяем релизы на GitHub…</span>
+                </div>
+                <button class="btn btn-ghost" id="check-update" type="button" data-i18n="about.check">Проверить</button>
               </div>
               <div class="tool-row">
                 <div class="tool-info">
@@ -353,6 +360,18 @@
           </section>
         </div>
       </main>
+    </div>
+
+    <div class="update-island" id="update-island" hidden aria-live="polite">
+      <svg class="update-ring" viewBox="0 0 36 36" aria-hidden="true">
+        <circle class="update-ring-bg" cx="18" cy="18" r="15" />
+        <circle class="update-ring-fg" id="update-ring" cx="18" cy="18" r="15" />
+      </svg>
+      <span class="update-copy">
+        <b data-i18n="update.title">Обновление Slider</b>
+        <span id="update-sub" data-i18n="update.downloading">Загрузка обновления</span>
+      </span>
+      <span class="update-pct" id="update-pct">0%</span>
     </div>
 
     <div class="toasts" id="toasts" role="status" aria-live="polite"></div>

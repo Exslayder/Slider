@@ -7,6 +7,7 @@ mod icons;
 mod overlay;
 mod sys;
 mod tray;
+mod updates;
 
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, WindowEvent};
@@ -91,6 +92,25 @@ fn open_config_dir() -> Result<(), String> {
 }
 
 #[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    // Only web links: the settings page uses this for the releases page.
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        return Err("bad_url".into());
+    }
+    sys::open_path(&url)
+}
+
+#[tauri::command]
+async fn check_updates(app: AppHandle) -> updates::UpdateReport {
+    updates::check(&app).await
+}
+
+#[tauri::command]
+async fn install_update(app: AppHandle) -> Result<(), String> {
+    updates::install(&app).await
+}
+
+#[tauri::command]
 fn log_js(msg: String) {
     config::log(&format!("js: {msg}"));
 }
@@ -113,6 +133,7 @@ fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             get_config,
             save_config,
@@ -124,6 +145,9 @@ fn run() {
             icon_data_url,
             pick_path,
             open_config_dir,
+            open_url,
+            check_updates,
+            install_update,
             log_js
         ])
         .on_window_event(|window, event| {

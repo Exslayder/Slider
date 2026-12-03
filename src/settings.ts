@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import "./fonts.css";
 import { applyDom, t, type Key } from "./i18n";
 import type { Config, Kind, Slot } from "./types";
@@ -761,6 +762,7 @@ function renderAll() {
   renderGeneral();
   renderSlots();
   renderLook();
+  renderUpdateState();
 }
 
 /* ── Trigger capture ─────────────────────────────────────── */
@@ -949,6 +951,149 @@ function installSpotlight() {
   );
 }
 
+/* ── Updates ─────────────────────────────────────────────── */
+
+type UpdateReport = {
+  current: string;
+  latest: string | null;
+  notes: string | null;
+  error: string | null;
+  portable: boolean;
+  url: string;
+};
+
+type UpdateStatus = {
+  phase: string;
+  version: string | null;
+  percent: number | null;
+  error: string | null;
+};
+
+const RING_LENGTH = 94.25;
+let updateReport: UpdateReport | null = null;
+let updateBusy = false;
+
+function renderUpdateState() {
+  const state = $("update-state");
+  const btn = $<HTMLButtonElement>("check-update");
+  if (!state || !btn) return;
+  const lang = cfg.language;
+  const report = updateReport;
+  btn.disabled = updateBusy;
+
+  if (updateBusy) {
+    state.textContent = t(lang, "about.checking");
+    btn.textContent = t(lang, "about.check");
+  } else if (!report) {
+    state.textContent = t(lang, "about.notChecked");
+    btn.textContent = t(lang, "about.check");
+  } else if (report.error) {
+    state.textContent = t(lang, "about.checkFailed");
+    btn.textContent = t(lang, "about.check");
+  } else if (!report.latest) {
+    state.textContent = t(lang, "about.upToDate", { version: report.current });
+    btn.textContent = t(lang, "about.check");
+  } else {
+    state.textContent = t(
+      lang,
+      report.portable ? "about.availablePortable" : "about.available",
+      { version: report.latest },
+    );
+    btn.textContent = t(lang, report.portable ? "about.download" : "about.update");
+  }
+}
+
+async function checkUpdates() {
+  if (updateBusy) return;
+  updateBusy = true;
+  renderUpdateState();
+  try {
+    updateReport = await invoke<UpdateReport>("check_updates");
+  } catch (e) {
+    updateReport = {
+      current: "",
+      latest: null,
+      notes: null,
+      error: String(e),
+      portable: false,
+      url: "",
+    };
+  } finally {
+    updateBusy = false;
+    renderUpdateState();
+  }
+}
+
+function showUpdateIsland(percent: number, subtitle: string) {
+  const island = $("update-island");
+  const ring = $("update-ring") as unknown as SVGCircleElement;
+  island.hidden = false;
+  island.classList.remove("is-out");
+  $("update-sub").textContent = subtitle;
+  $("update-pct").textContent = `${percent}%`;
+  ring.style.strokeDashoffset = String(RING_LENGTH * (1 - percent / 100));
+  document.body.classList.add("has-update");
+}
+
+function hideUpdateIsland() {
+  const island = $("update-island");
+  island.classList.add("is-out");
+  window.setTimeout(() => {
+    island.hidden = true;
+    island.classList.remove("is-out");
+    document.body.classList.remove("has-update");
+  }, 260);
+}
+
+function onUpdateStatus(status: UpdateStatus) {
+  const lang = cfg.language;
+  if (status.phase === "downloading") {
+    const percent = Math.max(0, Math.min(100, Math.round(status.percent ?? 0)));
+    showUpdateIsland(
+      percent,
+      status.version ? `v${status.version}` : t(lang, "update.downloading"),
+    );
+  } else if (status.phase === "installing") {
+    showUpdateIsland(100, t(lang, "update.installing"));
+  } else if (status.phase === "error") {
+    hideUpdateIsland();
+    toast(`${t(lang, "update.error")}: ${status.error ?? ""}`, "error");
+  } else if (status.phase === "none") {
+    void checkUpdates();
+  }
+}
+
+async function onUpdateClick() {
+  const report = updateReport;
+  if (!report || report.error || !report.latest) {
+    await checkUpdates();
+    return;
+  }
+  if (report.portable) {
+    if (report.url) {
+      await invoke("open_url", { url: report.url }).catch(toastError);
+    }
+    return;
+  }
+  const btn = $<HTMLButtonElement>("check-update");
+  btn.disabled = true;
+  try {
+    await invoke("install_update");
+  } catch (e) {
+    btn.disabled = false;
+    if (String(e) === "no_update") {
+      await checkUpdates();
+    } else {
+      toast(`${t(cfg.language, "update.error")}: ${String(e)}`, "error");
+    }
+  }
+}
+
+function initUpdates() {
+  $("check-update").addEventListener("click", () => void onUpdateClick());
+  void listen<UpdateStatus>("update-status", (event) => onUpdateStatus(event.payload));
+}
+
 /* ── Boot ────────────────────────────────────────────────── */
 
 async function boot() {
@@ -963,6 +1108,7 @@ async function boot() {
   cfg = await invoke<Config>("get_config");
   applyDom(cfg.language);
   renderAll();
+  initUpdates();
 
   const hash = (location.hash || "").replace("#", "");
   showPage(PAGES[hash] ? hash : "general");
@@ -989,6 +1135,8 @@ async function boot() {
   } catch {
     /* status is cosmetic: keep the defaults */
   }
+
+  void checkUpdates();
 }
 
 boot().catch((e) => {

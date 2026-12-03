@@ -4,3 +4,13 @@ build/
 src-tauri/target/
 src-tauri/gen/
 *.log
+
+# Signing keys and local secrets
+.tauri-keys/
+*.key
+*.pem
+.env
+.env.*
+
+# Generated release metadata
+latest.json

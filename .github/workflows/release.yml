@@ -1,0 +1,135 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Версия без v, например 1.0.0"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build installer
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npm run tauri build
+
+      - name: Prepare release files
+        shell: pwsh
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          if ($env:GITHUB_REF -like 'refs/tags/*') {
+            $tag = $env:GITHUB_REF -replace '^refs/tags/', ''
+          } else {
+            $tag = "v$($env:INPUT_VERSION)"
+          }
+          $version = $tag.TrimStart('v')
+
+          $pkg = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($pkg -ne $version) { throw "Tag $tag does not match package.json $pkg" }
+
+          "TAG=$tag" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+          $bundle = "src-tauri/target/release/bundle/nsis"
+          $installer = Get-ChildItem $bundle -Filter "*_${version}_x64-setup.exe" |
+            Select-Object -First 1
+          if (-not $installer) { throw "Installer was not built in $bundle" }
+          $installerPath = $installer.FullName
+
+          # Tauri signs either a .nsis.zip updater archive or the installer
+          # itself, depending on the bundler version. Pick whichever exists.
+          $zipUpdate = Get-ChildItem $bundle -Filter "*_${version}_x64-setup.nsis.zip" |
+            Select-Object -First 1
+          if ($zipUpdate) {
+            $update = $zipUpdate.FullName
+            $signature = "$update.sig"
+          } else {
+            $update = $installerPath
+            $signature = "$installerPath.sig"
+          }
+          if (-not (Test-Path $signature)) { throw "Updater signature was not built: $signature" }
+
+          $sig = (Get-Content $signature -Raw).Trim()
+          $latest = [ordered]@{
+            version = $version
+            notes = "Slider $version"
+            pub_date = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            platforms = @{
+              "windows-x86_64" = @{
+                signature = $sig
+                url = "https://github.com/$env:REPOSITORY/releases/download/$tag/$([System.IO.Path]::GetFileName($update))"
+              }
+            }
+          }
+          $latest | ConvertTo-Json -Depth 5 | Set-Content -Path "latest.json" -Encoding utf8
+
+          $files = @($installerPath)
+          if ($update -ne $installerPath) { $files += $update }
+          $files += $signature
+          $files += "latest.json"
+
+          "FILES<<__SLIDER_FILES__" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          ($files -join "`n") | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "__SLIDER_FILES__" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: Slider ${{ env.VERSION }}
+          body: |
+            Slider ${{ env.VERSION }} — круговое меню для Windows.
+
+            ## Установка
+
+            **Установщик** — `Slider_${{ env.VERSION }}_x64-setup.exe`. Ставится для текущего пользователя, права администратора не нужны. Подписи кода нет, поэтому SmartScreen может предупредить: «Подробнее» → «Выполнить в любом случае».
+
+            После установки приложение запускается сразу в трей. Левый клик по иконке — настройки, правый — меню.
+
+            ## Возможности
+
+            - **Кольцо по удержанию** — правая кнопка мыши (или любая другая кнопка/клавиша) раскрывает меню в точке курсора, до 12 секторов.
+            - **Любые действия** — приложения, файлы, папки, ссылки и системные URI вроде `ms-settings:` и `ms-screenclip:`.
+            - **Своя иконка и подпись** для каждого сектора, акцентный цвет интерфейса подбирается под кольцо.
+            - **Не мешает играм** — в полноэкранных приложениях меню отключается, короткий клик работает как обычно.
+            - **Автозапуск, трей, RU/EN.**
+
+            ## Обновления
+
+            Раздел «О программе» проверяет релизы на GitHub: если вышла новая версия, её можно поставить в один клик — прогресс показывается отдельной плашкой внизу справа.
+          files: ${{ env.FILES }}
+          draft: false
+          prerelease: false
