@@ -43,9 +43,12 @@ fn get_status() -> Value {
         "version": env!("CARGO_PKG_VERSION"),
         "autostart": sys::autostart_enabled(),
         "configPath": config::file().to_string_lossy(),
-        "fullscreen": sys::is_fullscreen(),
-        "enabled": config::get()["enabled"].as_bool().unwrap_or(true),
     })
+}
+
+#[tauri::command]
+fn overlay_ready(app: AppHandle) {
+    overlay::ready(&app);
 }
 
 #[tauri::command]
@@ -88,11 +91,6 @@ fn open_config_dir() -> Result<(), String> {
 }
 
 #[tauri::command]
-fn quit_app() {
-    std::process::exit(0);
-}
-
-#[tauri::command]
 fn log_js(msg: String) {
     config::log(&format!("js: {msg}"));
 }
@@ -120,12 +118,12 @@ fn run() {
             save_config,
             reset_config,
             get_status,
+            overlay_ready,
             menu_closed,
             execute_action,
             icon_data_url,
             pick_path,
             open_config_dir,
-            quit_app,
             log_js
         ])
         .on_window_event(|window, event| {

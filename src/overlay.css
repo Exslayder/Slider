@@ -222,6 +222,8 @@ body {
   background-size: 30px 30px;
   opacity: 0.9;
   filter: drop-shadow(0 2px 5px rgba(0, 0, 0, 0.7));
+  transform: scale(var(--hub-scale, 1));
+  transform-origin: center;
 }
 
 #slot-label {

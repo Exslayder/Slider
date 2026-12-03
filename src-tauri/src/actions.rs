@@ -224,7 +224,7 @@ unsafe fn force_foreground(hwnd: HWND) {
 /// a brand-new top-level window is used as a fallback.
 fn focus_when_ready(pid: u32, before: HashSet<isize>, exe: Option<String>) {
     std::thread::spawn(move || {
-        for tick in 0..60 {
+        for tick in 0..30 {
             std::thread::sleep(Duration::from_millis(100));
 
             if pid != 0 {
@@ -314,4 +314,16 @@ pub fn execute(action: &Value) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extracts_app_exe_names() {
+        assert_eq!(app_exe_name(r"C:\Tools\App.exe").as_deref(), Some("App.exe"));
+        assert_eq!(app_exe_name("wt.exe").as_deref(), Some("wt.exe"));
+        assert_eq!(app_exe_name(""), None);
+    }
 }

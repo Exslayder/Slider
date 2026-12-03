@@ -15,11 +15,13 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use crate::{config, sys};
 
 static OPEN: AtomicBool = AtomicBool::new(false);
+static READY: AtomicBool = AtomicBool::new(false);
 static GEN: AtomicU64 = AtomicU64::new(0);
 static STREAMING: AtomicBool = AtomicBool::new(false);
 static DEMO: AtomicBool = AtomicBool::new(false);
 static HOLD_OPEN: AtomicBool = AtomicBool::new(false);
 static ORIGIN: Mutex<(i32, i32)> = Mutex::new((0, 0));
+static PENDING: Mutex<Option<serde_json::Value>> = Mutex::new(None);
 
 pub fn is_open() -> bool {
     OPEN.load(Ordering::SeqCst)
@@ -65,28 +67,32 @@ fn has_actions(cfg: &serde_json::Value) -> bool {
         .and_then(|v| v.as_array())
         .map(|slots| {
             slots.iter().any(|s| {
-                let target = s
-                    .get("target")
+                !s.get("target")
                     .and_then(|v| v.as_str())
                     .unwrap_or("")
-                    .trim();
-                let child = s
-                    .get("children")
-                    .and_then(|v| v.as_array())
-                    .map(|kids| {
-                        kids.iter().any(|k| {
-                            !k.get("target")
-                                .and_then(|v| v.as_str())
-                                .unwrap_or("")
-                                .trim()
-                                .is_empty()
-                        })
-                    })
-                    .unwrap_or(false);
-                !target.is_empty() || child
+                    .trim()
+                    .is_empty()
             })
         })
         .unwrap_or(false)
+}
+
+fn deliver(app: &AppHandle, payload: serde_json::Value) {
+    if READY.load(Ordering::SeqCst) {
+        let _ = app.emit_to("overlay", "menu", payload);
+    } else if let Ok(mut slot) = PENDING.lock() {
+        // The page is still loading; hand the payload over on "overlay_ready".
+        *slot = Some(payload);
+    }
+}
+
+/// Called by the overlay page once its event listeners are registered.
+pub fn ready(app: &AppHandle) {
+    READY.store(true, Ordering::SeqCst);
+    let pending = PENDING.lock().ok().and_then(|mut p| p.take());
+    if let Some(payload) = pending {
+        let _ = app.emit_to("overlay", "menu", payload);
+    }
 }
 
 pub fn open(app: &AppHandle, force: bool) -> bool {
@@ -153,11 +159,19 @@ pub fn open(app: &AppHandle, force: bool) -> bool {
             .unwrap_or(152.0)
             .max(80.0)
             * ring_scale;
-        let pad = ((radius + 42.0) * scale) as i32;
+        let icon = cfg["appearance"]["iconSize"]
+            .as_f64()
+            .unwrap_or(40.0)
+            .clamp(26.0, 100.0)
+            * ring_scale;
+        // Tiles stick out half an icon size, the title adds some air above.
+        let pad = ((radius + icon * 0.55 + 56.0) * scale) as i32;
 
         let cx = clamp(pt.x, left + pad, left + mw - pad);
         let cy = clamp(pt.y, top + pad, top + mh - pad);
-        *ORIGIN.lock().unwrap() = (left, top);
+        if let Ok(mut origin) = ORIGIN.lock() {
+            *origin = (left, top);
+        }
 
         let _ = win.set_position(PhysicalPosition::new(left, top));
         let _ = win.set_size(PhysicalSize::new(mw as u32, mh as u32));
@@ -172,7 +186,7 @@ pub fn open(app: &AppHandle, force: bool) -> bool {
             "scale": scale,
             "config": cfg,
         });
-        let _ = app.emit_to("overlay", "menu", payload);
+        deliver(app, payload);
     }
 
     let _ = gen;
@@ -222,7 +236,7 @@ fn start_stream(app: AppHandle) {
         let mut last = (i32::MIN, i32::MIN);
         let mut tick = 0u32;
         while is_open() {
-            let (ox, oy) = *ORIGIN.lock().unwrap();
+            let (ox, oy) = ORIGIN.lock().map(|g| *g).unwrap_or((0, 0));
             unsafe {
                 let mut p = POINT::default();
                 if GetCursorPos(&mut p).is_ok() && (p.x, p.y) != last {
@@ -273,5 +287,7 @@ pub fn demo(app: &AppHandle) {
         }
         std::thread::sleep(Duration::from_secs(8));
         HOLD_OPEN.store(false, Ordering::SeqCst);
+        DEMO.store(false, Ordering::SeqCst);
+        dismiss(&app);
     });
 }

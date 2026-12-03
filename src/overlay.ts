@@ -9,6 +9,7 @@ const NS = "http://www.w3.org/2000/svg";
 const SCALE_STEP_CAP = 1 / 60;
 
 function animDurMs(): number {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return 1;
   const v = Number(cfg?.appearance.zoomMs ?? 220);
   return Math.max(100, Math.min(600, Number.isFinite(v) ? v : 220));
 }
@@ -73,12 +74,11 @@ function applyRingFrame(d: number) {
     // out (1-d)*150 px along its normal twisted by the closing 45°.
     stage.style.transform = `scale(${1.75 - 0.75 * d})`;
     stage.style.opacity = `${d}`;
-    const offset = 0; // no ring rotation offset in this build
     const prog = (1 - d) * 150;
     for (const m of meta) {
       const el = m.el.querySelector<SVGGElement>(".node > .node");
       if (!el) continue;
-      const baseAngle = 45 - offset + 45 * d + (m.mid * 180) / Math.PI;
+      const baseAngle = 45 + 45 * d + (m.mid * 180) / Math.PI;
       const rad = ((baseAngle - 90) * Math.PI) / 180;
       const tx = (Math.cos(rad) * prog).toFixed(2);
       const ty = (Math.sin(rad) * prog).toFixed(2);
@@ -359,6 +359,7 @@ function applyAppearance() {
   geom.r0 = Math.max(40, Math.min(geom.r1 - 30, a.deadZone * ringScale));
   geom.icon = Math.max(26, Math.min(100, a.iconSize)) * ringScale;
   document.documentElement.style.setProperty("--accent", a.accent);
+  document.documentElement.style.setProperty("--hub-scale", String(ringScale));
 }
 
 let enterTimer = 0;
@@ -448,8 +449,15 @@ function placeLabel(idx: number) {
   const gap = geom.icon * 0.55 + 9;
 
   slotLabel.textContent = slotTitle(slot);
-  slotLabel.style.left = `${x}px`;
-  slotLabel.style.top = `${y + (above ? -gap : gap)}px`;
+  // Keep the title inside the screen even for the left/right sectors.
+  const half = (slotLabel.offsetWidth || 0) / 2 + 6;
+  const left = Math.min(Math.max(x, half), window.innerWidth - half);
+  let top = y + (above ? -gap : gap);
+  top = Math.max(top, above ? 20 : 4);
+  top = Math.min(top, window.innerHeight - 4);
+
+  slotLabel.style.left = `${left}px`;
+  slotLabel.style.top = `${top}px`;
   slotLabel.style.transform = `translate(-50%, ${above ? "-100%" : "0"})`;
 }
 
@@ -716,6 +724,12 @@ listen<Config>("config-changed", (e) => {
     updateHover();
   }
 });
+
+// All listeners are registered: the backend may deliver a queued menu payload.
+// A tiny delay lets the event registrations reach the backend first.
+window.setTimeout(() => {
+  invoke("overlay_ready").catch(() => {});
+}, 50);
 
 window.addEventListener("error", (e) => {
   invoke("log_js", { msg: `${e.message} @${e.filename}:${e.lineno}:${e.colno}` }).catch(() => {});

@@ -209,7 +209,6 @@ function bindRange(id: string, outId: string, format: (v: number) => string, set
 
 function syncRange(id: string, outId: string, format: (v: number) => string) {
   const input = $<HTMLInputElement>(id);
-  input.value = String(Number(input.value));
   $(outId).textContent = format(Number(input.value));
   rangeFill(input);
 }
@@ -561,7 +560,7 @@ function renderSwatches() {
     b.className = "swatch" + (cfg.appearance.accent.toLowerCase() === color ? " on" : "");
     b.style.background = color;
     b.title = color;
-    b.setAttribute("aria-label", `Акцент ${color}`);
+    b.setAttribute("aria-label", `${t(cfg.language, "look.color")} ${color}`);
     b.addEventListener("click", () => {
       cfg.appearance.accent = color;
       applyAccent();

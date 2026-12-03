@@ -66,14 +66,14 @@ reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v Slider /f
 ```powershell
 Slider.exe --fsreport   # записать в slider.log состояние детекта фуллскрина
 Slider.exe --demo       # открыть меню и навести на сектор (проверка анимации)
-Slider.exe --hidden     # старт без окна настроек (используется автозапуском)
 ```
 
 ## Разработка
 
 ```powershell
 npm install
-npm run dev        # Vite-сервер + окно настроек (tauri dev)
+npm run tauri dev  # приложение целиком: Vite-сервер + окно настроек
+npm run dev        # только Vite-сервер (без Tauri, для вёрстки)
 npm run build      # только фронтенд: tsc + vite -> dist
 npm run exe        # локальная сборка: фронтенд + Rust -> build\Slider.exe
 ```

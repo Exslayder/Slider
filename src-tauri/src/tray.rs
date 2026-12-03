@@ -1,8 +1,18 @@
+use std::sync::Mutex;
+
 use tauri::menu::{Menu, MenuBuilder, MenuItemBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
 
 const TRAY_ID: &str = "main";
+static LAST_LANG: Mutex<Option<String>> = Mutex::new(None);
+
+fn lang() -> String {
+    crate::config::get()["language"]
+        .as_str()
+        .unwrap_or("ru")
+        .to_string()
+}
 
 fn labels() -> (&'static str, &'static str, &'static str, &'static str) {
     if crate::config::get()["language"].as_str() == Some("en") {
@@ -33,11 +43,20 @@ fn build_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
 /// The menu labels follow the interface language, so a language change in the
 /// settings window has to rebuild them in place.
 pub fn retitle(app: &AppHandle) {
+    let current = lang();
+    if let Ok(last) = LAST_LANG.lock() {
+        if last.as_deref() == Some(current.as_str()) {
+            return;
+        }
+    }
     let Ok(menu) = build_menu(app) else { return };
     let (_, _, _, tooltip) = labels();
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
         let _ = tray.set_menu(Some(menu));
         let _ = tray.set_tooltip(Some(tooltip));
+        if let Ok(mut last) = LAST_LANG.lock() {
+            *last = Some(current);
+        }
     }
 }
 
@@ -52,7 +71,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .on_menu_event(|app, event| match event.id().as_ref() {
             "settings" => show_settings(app),
             "preview" => {
-                crate::overlay::open(app, true);
+                crate::overlay::open(app, false);
             }
             "quit" => std::process::exit(0),
             _ => {}
@@ -72,5 +91,8 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         builder = builder.icon(icon.clone());
     }
     builder.build(app)?;
+    if let Ok(mut last) = LAST_LANG.lock() {
+        *last = Some(lang());
+    }
     Ok(())
 }

@@ -10,6 +10,7 @@ use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, HICON, ICONINFO};
 
 static CACHE: OnceLock<Mutex<HashMap<String, Option<String>>>> = OnceLock::new();
+const CACHE_LIMIT: usize = 96;
 
 pub fn for_path(path: &str) -> Option<String> {
     let path = path.trim();
@@ -18,11 +19,23 @@ pub fn for_path(path: &str) -> Option<String> {
     }
     let key = path.to_lowercase();
     let cache = CACHE.get_or_init(|| Mutex::new(HashMap::new()));
-    if let Some(v) = cache.lock().unwrap().get(&key) {
-        return v.clone();
+    if let Ok(cache) = cache.lock() {
+        if let Some(v) = cache.get(&key) {
+            return v.clone();
+        }
     }
     let value = extract(path);
-    cache.lock().unwrap().insert(key, value.clone());
+    if value.is_none() {
+        // Do not cache misses: the file may appear later.
+        return None;
+    }
+    if let Ok(mut cache) = cache.lock() {
+        // Keeps a long session with many edited paths from growing forever.
+        if cache.len() >= CACHE_LIMIT {
+            cache.clear();
+        }
+        cache.insert(key, value.clone());
+    }
     value
 }
 

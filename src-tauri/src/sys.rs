@@ -1,5 +1,5 @@
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use windows::core::{PCWSTR, PWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
@@ -15,6 +15,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 static MUTEX: OnceLock<isize> = OnceLock::new();
 static SHOW_EVENT: OnceLock<isize> = OnceLock::new();
 static LAST_FULLSCREEN: AtomicBool = AtomicBool::new(false);
+static AUTOSTART_STATE: Mutex<Option<bool>> = Mutex::new(None);
 
 const RUN_KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
 
@@ -76,7 +77,7 @@ pub fn autostart_enabled() -> bool {
 pub fn set_autostart(on: bool) -> Result<(), String> {
     if on {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let value = format!("\"{}\" --hidden", exe.display());
+        let value = format!("\"{}\"", exe.display());
         if reg(&["add", RUN_KEY, "/v", "Slider", "/t", "REG_SZ", "/d", &value, "/f"]) {
             Ok(())
         } else {
@@ -90,11 +91,24 @@ pub fn set_autostart(on: bool) -> Result<(), String> {
 }
 
 pub fn apply_autostart(desired: bool) -> Result<(), String> {
-    if autostart_enabled() != desired {
+    // Settings are saved on every edit; skip the registry query when nothing
+    // changed since the last apply.
+    if let Ok(last) = AUTOSTART_STATE.lock() {
+        if *last == Some(desired) {
+            return Ok(());
+        }
+    }
+    let result = if autostart_enabled() != desired {
         set_autostart(desired)
     } else {
         Ok(())
+    };
+    if result.is_ok() {
+        if let Ok(mut last) = AUTOSTART_STATE.lock() {
+            *last = Some(desired);
+        }
     }
+    result
 }
 
 pub fn open_path(path: &str) -> Result<(), String> {
@@ -292,10 +306,6 @@ pub fn is_fullscreen_at(pt: POINT) -> bool {
         LAST_FULLSCREEN.store(false, Ordering::Relaxed);
         false
     }
-}
-
-pub fn is_fullscreen() -> bool {
-    is_fullscreen_at(cursor_point())
 }
 
 pub fn report() -> String {

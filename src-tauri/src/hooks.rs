@@ -5,9 +5,9 @@ use std::time::Duration;
 use tauri::AppHandle;
 use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    mouse_event, MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEDOWN,
-    MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_XDOWN,
-    MOUSEEVENTF_XUP, VK_ESCAPE,
+    keybd_event, mouse_event, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, MOUSEEVENTF_LEFTDOWN,
+    MOUSEEVENTF_LEFTUP, MOUSEEVENTF_MIDDLEDOWN, MOUSEEVENTF_MIDDLEUP, MOUSEEVENTF_RIGHTDOWN,
+    MOUSEEVENTF_RIGHTUP, MOUSEEVENTF_XDOWN, MOUSEEVENTF_XUP, VK_ESCAPE,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     CallNextHookEx, DispatchMessageW, GetMessageW, SetWindowsHookExW, TranslateMessage,
@@ -57,6 +57,11 @@ fn parse(code: &str) -> Trig {
     }
 }
 
+/// A poisoned lock must never panic inside a global input hook.
+fn trigger() -> Trig {
+    TRIG.lock().map(|g| *g).unwrap_or(Trig::Right)
+}
+
 pub fn apply_config(cfg: &serde_json::Value) {
     ENABLED.store(cfg["enabled"].as_bool().unwrap_or(true), Ordering::Relaxed);
     BLOCK_FULLSCREEN.store(
@@ -78,7 +83,7 @@ pub fn apply_config(cfg: &serde_json::Value) {
     }
 }
 
-fn arm(trig: Trig) {
+fn arm() {
     if DOWN.swap(true, Ordering::SeqCst) {
         return;
     }
@@ -87,9 +92,7 @@ fn arm(trig: Trig) {
     let app = match APP.get() {
         Some(a) => a.clone(),
         None => return,
-    };
-    let _ = trig;
-    std::thread::spawn(move || {
+    };    std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(hold));
         if TOKEN.load(Ordering::SeqCst) != token || !DOWN.load(Ordering::SeqCst) {
             return;
@@ -141,7 +144,11 @@ fn replay(trig: Trig) {
                     mouse_event(MOUSEEVENTF_XDOWN, 0, 0, 2, 0);
                     mouse_event(MOUSEEVENTF_XUP, 0, 0, 2, 0);
                 }
-                _ => {}
+                Trig::Vk(vk) => {
+                    keybd_event(vk as u8, 0, KEYBD_EVENT_FLAGS(0), 0);
+                    std::thread::sleep(Duration::from_millis(12));
+                    keybd_event(vk as u8, 0, KEYEVENTF_KEYUP, 0);
+                }
             }
         }
     });
@@ -173,8 +180,13 @@ unsafe extern "system" fn mouse_proc(code: i32, wp: WPARAM, lp: LPARAM) -> LRESU
     let msg = wp.0 as u32;
     let xbtn = (info.mouseData >> 16) as u16;
     if let Some((btn, down)) = mouse_button(msg, xbtn) {
-        if btn == *TRIG.lock().unwrap() {
+        if btn == trigger() {
             if down {
+                // A second press while the ring is on screen must not count
+                // as a new hold: let it reach the app untouched.
+                if overlay::is_open() {
+                    return CallNextHookEx(None, code, wp, lp);
+                }
                 // Never touch input while a fullscreen app owns the screen:
                 // the button must reach the game unchanged. Only when the
                 // "disable in fullscreen" option is on.
@@ -184,7 +196,7 @@ unsafe extern "system" fn mouse_proc(code: i32, wp: WPARAM, lp: LPARAM) -> LRESU
                 {
                     return CallNextHookEx(None, code, wp, lp);
                 }
-                arm(btn);
+                arm();
             } else if DOWN.load(Ordering::SeqCst) || overlay::is_open() {
                 release(btn);
             } else {
@@ -223,16 +235,20 @@ unsafe extern "system" fn kb_proc(code: i32, wp: WPARAM, lp: LPARAM) -> LRESULT 
         return LRESULT(1);
     }
 
-    if let Trig::Vk(v) = *TRIG.lock().unwrap() {
+    if let Trig::Vk(v) = trigger() {
         if info.vkCode == v {
             if down {
+                // Key auto-repeat while the ring is open must stay swallowed.
+                if overlay::is_open() {
+                    return LRESULT(1);
+                }
                 if !ENABLED.load(Ordering::Relaxed)
                     || (BLOCK_FULLSCREEN.load(Ordering::Relaxed)
                         && sys::is_fullscreen_at(sys::cursor_point()))
                 {
                     return CallNextHookEx(None, code, wp, lp);
                 }
-                arm(Trig::Vk(v));
+                arm();
             } else if DOWN.load(Ordering::SeqCst) || overlay::is_open() {
                 release(Trig::Vk(v));
             } else {
@@ -272,4 +288,19 @@ pub fn install(app: AppHandle) {
             DispatchMessageW(&msg);
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_trigger_codes() {
+        assert_eq!(parse("right"), Trig::Right);
+        assert_eq!(parse("middle"), Trig::Middle);
+        assert_eq!(parse("x2"), Trig::X2);
+        assert_eq!(parse("vk:65"), Trig::Vk(65));
+        assert_eq!(parse("vk:oops"), Trig::Right);
+        assert_eq!(parse("unknown"), Trig::Right);
+    }
 }
