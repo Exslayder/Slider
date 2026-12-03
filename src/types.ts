@@ -30,6 +30,7 @@ export interface Config {
     deadZone: number;
     accent: string;
     iconSize: number;
+    ringScale: number;
     zoomMs: number;
     pointerSpeed: number;
     showCenterIcon: boolean;

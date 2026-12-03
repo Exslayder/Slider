@@ -17,6 +17,7 @@
     "deadZone": 52,
     "accent": "#3ce0c8",
     "iconSize": 40,
+    "ringScale": 1,
     "zoomMs": 300,
     "pointerSpeed": 1,
     "showCenterIcon": false,

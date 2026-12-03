@@ -237,6 +237,16 @@
               <h2 data-i18n="look.geometry">Геометрия</h2>
               <div class="tool-row">
                 <div class="tool-info">
+                  <span class="tool-name" data-i18n="look.scale">Размер кольца</span>
+                  <span class="muted small" data-i18n="look.scale.sub">Общий масштаб кольца, иконок и указателя. 100% — как есть.</span>
+                </div>
+                <div class="range">
+                  <input type="range" id="ringscale" min="60" max="200" step="5" aria-label="Размер кольца" data-i18n-aria="look.scale" />
+                  <output id="ringscale-val">100%</output>
+                </div>
+              </div>
+              <div class="tool-row">
+                <div class="tool-info">
                   <span class="tool-name" data-i18n="look.radius">Радиус кольца</span>
                   <span class="muted small" data-i18n="look.radius.sub">Расстояние от центра до иконок.</span>
                 </div>

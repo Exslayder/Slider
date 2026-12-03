@@ -144,7 +144,15 @@ pub fn open(app: &AppHandle, force: bool) -> bool {
         let mh = (mi.rcMonitor.bottom - top).max(64);
 
         let scale = win.scale_factor().unwrap_or(1.0).max(0.5);
-        let radius = cfg["appearance"]["radius"].as_f64().unwrap_or(152.0).max(80.0);
+        let ring_scale = cfg["appearance"]["ringScale"]
+            .as_f64()
+            .unwrap_or(1.0)
+            .clamp(0.5, 2.0);
+        let radius = cfg["appearance"]["radius"]
+            .as_f64()
+            .unwrap_or(152.0)
+            .max(80.0)
+            * ring_scale;
         let pad = ((radius + 42.0) * scale) as i32;
 
         let cx = clamp(pt.x, left + pad, left + mw - pad);

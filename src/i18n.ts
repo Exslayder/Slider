@@ -63,6 +63,8 @@ const RU = {
   "look.custom": "Свой цвет",
   "look.custom.sub": "Любой оттенок для акцента.",
   "look.geometry": "Геометрия",
+  "look.scale": "Размер кольца",
+  "look.scale.sub": "Общий масштаб кольца, иконок и указателя. 100% — как есть.",
   "look.radius": "Радиус кольца",
   "look.radius.sub": "Расстояние от центра до иконок.",
   "look.dead": "Центр отмены",
@@ -118,6 +120,7 @@ const RU = {
 
   "unit.ms": "{value} мс",
   "unit.speed": "×{value}",
+  "unit.percent": "{value}%",
 } as const;
 
 export type Lang = "ru" | "en";
@@ -188,6 +191,8 @@ const EN: Record<Key, string> = {
   "look.custom": "Custom colour",
   "look.custom.sub": "Any shade for the accent.",
   "look.geometry": "Geometry",
+  "look.scale": "Ring size",
+  "look.scale.sub": "Overall scale of the ring, icons and pointer. 100% keeps the current look.",
   "look.radius": "Ring radius",
   "look.radius.sub": "Distance from the centre to the icons.",
   "look.dead": "Cancel zone",
@@ -243,6 +248,7 @@ const EN: Record<Key, string> = {
 
   "unit.ms": "{value} ms",
   "unit.speed": "×{value}",
+  "unit.percent": "{value}%",
 };
 
 const DICT: Record<Lang, Record<Key, string>> = { ru: RU, en: EN };

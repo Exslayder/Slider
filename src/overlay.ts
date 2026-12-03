@@ -50,6 +50,8 @@ let revealRaf = 0;
 let pointerRaf = 0;
 let pointerAngle = 0;
 let pointerLast = 0;
+// Global zoom of the wheel; the center ring and pointer scale with it.
+let ringMul = 1;
 
 // Single RAF engine for the ring zoom (OPie XTZoomScale style).
 let anim: { phase: "idle" | "open" | "close"; eleft: number; dur: number } = {
@@ -329,7 +331,6 @@ function buildWheel(list: Slot[]) {
   const pointerIn = svgEl("g", { class: "sel-pointer-in" });
   pointerIn.appendChild(svgEl("path", { d, fill: acc, stroke: "none" }));
   pointer.appendChild(pointerIn);
-  wheel.appendChild(pointer);
   selPointer = pointer;
 
   const circle = svgEl("circle", {
@@ -339,16 +340,24 @@ function buildWheel(list: Slot[]) {
     fill: "none",
     class: "sel-circle",
   }) as SVGCircleElement;
-  wheel.appendChild(circle);
   selCircle = circle;
+
+  // The center ring and its pointer grow with the global ring scale.
+  const center = svgEl("g", { transform: `scale(${ringMul.toFixed(3)})` });
+  center.appendChild(pointer);
+  center.appendChild(circle);
+  wheel.appendChild(center);
 }
 
 function applyAppearance() {
   if (!cfg) return;
   const a = cfg.appearance;
-  geom.r1 = Math.max(90, Math.min(260, a.radius));
-  geom.r0 = Math.max(40, Math.min(geom.r1 - 30, a.deadZone));
-  geom.icon = Math.max(26, Math.min(100, a.iconSize));
+  // Global zoom of the whole wheel: radius, dead zone, tiles and pointer.
+  const ringScale = Math.max(0.5, Math.min(2, Number(a.ringScale) || 1));
+  ringMul = ringScale;
+  geom.r1 = Math.max(90, Math.min(260, a.radius)) * ringScale;
+  geom.r0 = Math.max(40, Math.min(geom.r1 - 30, a.deadZone * ringScale));
+  geom.icon = Math.max(26, Math.min(100, a.iconSize)) * ringScale;
   document.documentElement.style.setProperty("--accent", a.accent);
 }
 

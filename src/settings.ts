@@ -534,6 +534,8 @@ function renderGeneral() {
 }
 
 function renderLook() {
+  $<HTMLInputElement>("ringscale").value = String(Math.round((cfg.appearance.ringScale ?? 1) * 100));
+  syncRange("ringscale", "ringscale-val", (v) => t(cfg.language, "unit.percent", { value: v }));
   $<HTMLInputElement>("radius").value = String(cfg.appearance.radius);
   syncRange("radius", "radius-val", String);
   $<HTMLInputElement>("dead").value = String(cfg.appearance.deadZone);
@@ -796,6 +798,12 @@ function bind() {
     renderStatus();
   });
   bindRange("radius", "radius-val", String, (v) => (cfg.appearance.radius = v));
+  bindRange(
+    "ringscale",
+    "ringscale-val",
+    (v) => t(cfg.language, "unit.percent", { value: v }),
+    (v) => (cfg.appearance.ringScale = v / 100),
+  );
   bindRange("dead", "dead-val", String, (v) => (cfg.appearance.deadZone = v));
   bindRange("iconsize", "iconsize-val", String, (v) => (cfg.appearance.iconSize = v));
   bindRange("zoom", "zoom-val", (v) => t(cfg.language, "unit.ms", { value: v }), (v) => (cfg.appearance.zoomMs = v));
