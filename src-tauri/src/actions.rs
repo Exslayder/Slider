@@ -384,23 +384,23 @@ fn shell_open(target: &str, args: &str, workdir: &str) -> Result<u32, String> {
     }
 }
 
-fn begin(key: &str) -> bool {
-    // true => this item is already starting; do not launch it again.
+/// Registers the newest action and claims its launch slot in one step.
+/// Returns true when this item was already claimed: a previous click already
+/// started it, so a second launch would create a clone.
+fn claim(key: &str) -> bool {
     let mut st = state();
     st.pending.retain(|(_, t)| t.elapsed() < PENDING_TTL);
     st.last.clear();
     st.last.push_str(key);
-    st.pending.iter().any(|(k, _)| k == key)
+    if st.pending.iter().any(|(k, _)| k == key) {
+        return true;
+    }
+    st.pending.push((key.to_string(), Instant::now()));
+    false
 }
 
 fn is_current(key: &str) -> bool {
     state().last == key
-}
-
-fn mark_started(key: &str) {
-    let mut st = state();
-    st.pending.retain(|(k, _)| k != key);
-    st.pending.push((key.to_string(), Instant::now()));
 }
 
 fn mark_done(key: &str) {
@@ -447,7 +447,7 @@ pub fn execute(action: &Value) -> Result<(), String> {
     let workdir = sys::expand(s(action, "workdir").trim());
 
     let key = format!("{kind}|{}", normalize(&target));
-    let starting = begin(&key);
+    let claimed = claim(&key);
     let name = if kind == "app" {
         exe_name(&target)
     } else {
@@ -459,6 +459,7 @@ pub fn execute(action: &Value) -> Result<(), String> {
         if let Some(name) = &name {
             if let Some(hwnd) = window_of_exe(name) {
                 let how = unsafe { activate(hwnd) };
+                mark_done(&key);
                 crate::config::log(&format!("action focus: {target} ({how})"));
                 return Ok(());
             }
@@ -467,6 +468,7 @@ pub fn execute(action: &Value) -> Result<(), String> {
         if let Some(needle) = folder_title(&target) {
             if let Some(hwnd) = explorer_window(&needle) {
                 let how = unsafe { activate(hwnd) };
+                mark_done(&key);
                 crate::config::log(&format!("action focus: {target} ({how})"));
                 return Ok(());
             }
@@ -475,16 +477,21 @@ pub fn execute(action: &Value) -> Result<(), String> {
 
     // The previous click already launched this app and its window is not up
     // yet: the pending handoff will raise it, so do not spawn a clone.
-    if starting && kind == "app" {
+    if claimed && kind == "app" {
         crate::config::log(&format!("action wait: {target}"));
         return Ok(());
     }
 
-    let pid = shell_open(&target, &args, &workdir)?;
+    let pid = match shell_open(&target, &args, &workdir) {
+        Ok(pid) => pid,
+        Err(e) => {
+            mark_done(&key);
+            return Err(e);
+        }
+    };
     crate::config::log(&format!("action launch: {target} (pid {pid})"));
 
     if kind == "app" && pid != 0 {
-        mark_started(&key);
         crate::config::log(&format!("action watch: {key}"));
         raise_when_ready(key, name, pid);
     }
