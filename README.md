@@ -1,12 +1,33 @@
-# Slider
+<p align="center">
+  <img src="src-tauri/icons/128x128.png" width="88" height="88" alt="Slider">
+</p>
 
-Круговое меню для Windows по удержанию кнопки. Вдохновлено аддоном **Opie** для World of Warcraft: только иконки, плавающие по кругу; выбранная подсвечивается, а в центре появляется её иконка с подписью.
-
-Держите правую кнопку мыши (или любую другую кнопку/клавишу) — в точке курсора раскрывается кольцо с секторами. Ведёте курсор к сектору и отпускаете кнопку — действие выполняется. Отпустили в центре — отмена.
+<h1 align="center">Slider</h1>
 
 <p align="center">
-  <img src="docs/screenshots/menu.png" alt="Круговое меню Slider: кольцо из иконок и подпись выбранного сектора" width="760">
+  Круговое меню для Windows: удержите кнопку — приложения, папки и ссылки под курсором.
+  <br>
+  <sub>Radial menu for Windows — hold a button, pick an app, folder or link.</sub>
 </p>
+
+<p align="center">
+  <a href="https://github.com/Exslayder/Slider/releases/latest"><img src="https://img.shields.io/github/v/release/Exslayder/Slider?style=flat-square&amp;label=release" alt="Release"></a>
+  <a href="https://github.com/Exslayder/Slider/releases"><img src="https://img.shields.io/github/downloads/Exslayder/Slider/total?style=flat-square" alt="Downloads"></a>
+  <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=flat-square" alt="Windows 10/11">
+  <img src="https://img.shields.io/badge/Tauri%202-Rust-24C8DB?style=flat-square" alt="Tauri 2 + Rust">
+</p>
+
+<p align="center">
+  <a href="https://github.com/Exslayder/Slider/releases/latest"><img src="https://img.shields.io/badge/Download-installer-3ce0c8?style=for-the-badge&amp;logo=windows&amp;logoColor=06110f" alt="Download installer"></a>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/menu.png" alt="Круговое меню Slider: кольцо из иконок и подпись выбранного сектора" width="780">
+</p>
+
+Вдохновлено аддоном **Opie** для World of Warcraft: только иконки, плавающие по кругу; выбранная подсвечивается, а в центре появляется её иконка с подписью.
+
+Держите правую кнопку мыши (или любую другую кнопку/клавишу) — в точке курсора раскрывается кольцо с секторами. Ведёте курсор к сектору и отпускаете кнопку — действие выполняется. Отпустили в центре — отмена.
 
 ## Возможности
 
@@ -27,7 +48,7 @@
 Четыре раздела: **Общие** — триггер и поведение, **Кольцо** — секторы и их действия, **Вид** — акцент и геометрия, **О программе** — версия, обновления и сброс.
 
 <p align="center">
-  <img src="docs/screenshots/settings.png" alt="Настройки Slider: редактор секторов кольца" width="760">
+  <img src="docs/screenshots/settings.png" alt="Настройки Slider: редактор секторов кольца" width="780">
 </p>
 
 ## Установка
